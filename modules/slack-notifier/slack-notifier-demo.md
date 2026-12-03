@@ -6,7 +6,7 @@ Module: `slack-notifier`
 ## Before you start
 
 - Lab credentials have working Central API access.
-- Lab credentials have Slack Incoming Webhook URL and channel URL (Integration Secrets → Slack notifier). Notifier name defaults to `#acs-demo-notifier` from `config/slack-notifier.defaults.json`.
+- Lab credentials have Slack channel (also the Central notifier name; default `#acs-demo-notifier`) and Incoming Webhook URL (Integration Secrets → Slack notifier).
 
 ## What the module sets up
 

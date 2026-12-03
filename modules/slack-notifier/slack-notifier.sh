@@ -24,9 +24,9 @@ usage() {
 
 Ensure a Slack notifier in Central (default channel \`#acs-demo-notifier\`).
 
-Notifier name defaults from \`config/slack-notifier.defaults.json\`
-(\`#acs-demo-notifier\`). Incoming Webhook URL and Slack channel URL come from
-lab credentials (or flags); they are never shipped in the shared defaults.
+Lab fields are Slack channel + Incoming Webhook URL. The channel is also the
+Central notifier name (default \`#acs-demo-notifier\` from
+\`config/slack-notifier.defaults.json\`). Webhooks are credentials-only.
 
 \`--run\` sends Central's Test notifier message, then a second lab-context
 ping (lab name, Central host, secured cluster) via the Incoming Webhook,
@@ -55,13 +55,13 @@ $(basename "$0") --uninstall [--dry-run] [--plane central-api] [--secured-cluste
 - \`--plane secured-cluster\` / \`central-ocp\` - ignored (central-api-only; warn on stderr)
 - \`--secured-cluster-id ID\` - ignored (notifier is Central-global; warn)
 - \`--webhook URL\` - Override Incoming Webhook for this invocation
-- \`--name NAME\` - Override Central notifier display name
-- \`--channel-url URL\` - Override Slack channel deep link in status folds
+- \`--channel-url CHANNEL\` - Override Slack channel (also Central notifier name)
+- \`--name CHANNEL\` - Alias for \`--channel-url\`
 - \`--dry-run\` - Print the plan; change nothing
 
 ## Status Info
 
-- Slack notifier name, Central id, webhook source, and channel link
+- Slack channel / Central notifier name, Central id, webhook source
 - One fold per Central policy with category **DEMO** (notifier attached or missing)
 
 ## Pre Conditions

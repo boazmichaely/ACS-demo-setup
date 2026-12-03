@@ -335,7 +335,7 @@ Demo notes: [`modules/signature-integration/signature-integration-demo.md`](modu
 
 **Pre conditions:** none
 
-**Webhook resolution:** module flags (`--webhook` / `--name` / `--channel-url`) → lab-credentials `slackNotifier` → [`config/slack-notifier.defaults.json`](config/slack-notifier.defaults.json) for notifier name only. Shared defaults never include webhook or channel URLs (credentials-only).
+**Webhook resolution:** module flags (`--webhook` / `--channel-url` / `--name` alias) → lab-credentials `slackNotifier` (`webhookUrl` + `channelUrl`) → [`config/slack-notifier.defaults.json`](config/slack-notifier.defaults.json) for default channel only. Central notifier name is always the channel. Shared defaults never include webhook URLs (credentials-only).
 
 **Status / Run / Acceptance:**
 
@@ -388,7 +388,7 @@ Demo notes: [`modules/signature-integration/signature-integration-demo.md`](modu
 
 ### M15 — `acs-lightspeed` (OpenShift Lightspeed on Central + ACS risk AI)
 
-**Purpose:** Install OpenShift Lightspeed on the **same OpenShift cluster as Central**, configure a real LLM (default OpenAI via lab Integration Secrets), grant Central’s ServiceAccount `ols-user`, allow Central → OLS traffic, and verify RHACS 5.0 Lightspeed risk AI connectivity. Not related to OpenShift MCP / mcp-gateway / ACS MCP.
+**Purpose:** Install OpenShift Lightspeed on the **same OpenShift cluster as Central**, configure a real LLM (default **EnMaaS** via OpenAI-compatible API + lab Integration Secrets), grant Central’s ServiceAccount `ols-user`, allow Central → OLS traffic, and verify RHACS 5.0 Lightspeed risk AI connectivity. Not related to OpenShift MCP / mcp-gateway / ACS MCP.
 
 **Pre conditions:** RHACS 5.0+ Central on OpenShift; LLM API token in lab credentials (`openShiftLightspeed.apiToken`)
 
@@ -404,6 +404,7 @@ Demo notes: [`modules/signature-integration/signature-integration-demo.md`](modu
 - `--status` is `ok` when Operator/OLS pods, Secret, OLSConfig, NetworkPolicy, binding are present and Lightspeed status is available; ok summary includes Central Risk HTTPS URL
 - `--run` is idempotent; fails clearly when API token missing; dry-run prints manifests without applying
 - `--uninstall` (central-ocp) removes demo-owned OLS resources and the Subscription/namespace this module installed; central-api has no integration object to delete on 5.0
+- LLM credentials / EnMaaS key (SOT): [`modules/acs-lightspeed/acs-lightspeed-llm.md`](modules/acs-lightspeed/acs-lightspeed-llm.md)
 - Demo notes: [`modules/acs-lightspeed/acs-lightspeed-demo.md`](modules/acs-lightspeed/acs-lightspeed-demo.md)
 - Lab defaults (non-secret): [`config/acs-lightspeed.defaults.json`](config/acs-lightspeed.defaults.json)
 

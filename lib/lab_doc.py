@@ -69,48 +69,49 @@ def empty_secured_cluster(
 
 
 def empty_slack_notifier() -> dict[str, Any]:
-    return {
-        "webhookUrl": "",
-        "notifierName": "#acs-demo-notifier",
-        "channelUrl": "",
-    }
+    from lib.slack_notifier_defaults import effective_slack_notifier
+
+    return effective_slack_notifier({})
 
 
 def normalize_slack_notifier(raw: Any) -> dict[str, Any]:
-    src = raw if isinstance(raw, dict) else {}
-    name = (src.get("notifierName") or "").strip() or "#acs-demo-notifier"
-    return {
-        "webhookUrl": (src.get("webhookUrl") or "").strip(),
-        "notifierName": name,
-        "channelUrl": (src.get("channelUrl") or "").strip(),
-    }
+    from lib.slack_notifier_defaults import effective_slack_notifier
+
+    return effective_slack_notifier(raw)
 
 
 def empty_open_shift_lightspeed() -> dict[str, Any]:
+    from lib.acs_lightspeed_defaults import load_defaults
+
+    d = load_defaults()
     return {
-        "provider": "openai",
-        "model": "gpt-4o",
-        "url": "https://api.openai.com/v1",
+        "provider": d.get("provider") or "openai",
+        "model": d.get("model") or "",
+        "url": d.get("url") or "",
         "apiToken": "",
     }
 
 
 def normalize_open_shift_lightspeed(raw: Any) -> dict[str, Any]:
+    from lib.acs_lightspeed_defaults import load_defaults
+
+    d = load_defaults()
     src = raw if isinstance(raw, dict) else {}
-    provider = (src.get("provider") or "").strip().lower() or "openai"
+    provider = (src.get("provider") or "").strip().lower() or (
+        d.get("provider") or "openai"
+    )
     if provider not in ("openai",):
         provider = "openai"
     return {
         "provider": provider,
-        "model": (src.get("model") or "").strip() or "gpt-4o",
-        "url": (src.get("url") or "").strip() or "https://api.openai.com/v1",
+        "model": (src.get("model") or "").strip() or (d.get("model") or ""),
+        "url": (src.get("url") or "").strip() or (d.get("url") or ""),
         "apiToken": (src.get("apiToken") or "").strip(),
     }
 
 
 def empty_lab(*, lab_id: str | None = None, name: str = "default") -> dict[str, Any]:
     lid = lab_id or "default"
-    sc = empty_secured_cluster(name="production", same_as_central=True)
     return {
         "id": lid,
         "name": name,
@@ -119,8 +120,8 @@ def empty_lab(*, lab_id: str | None = None, name: str = "default") -> dict[str, 
             "openshift": empty_openshift(),
             "central": empty_central(),
         },
-        "securedClusters": [sc],
-        "activeSecuredClusterId": sc["id"],
+        "securedClusters": [],
+        "activeSecuredClusterId": "",
         "slackNotifier": empty_slack_notifier(),
         "openShiftLightspeed": empty_open_shift_lightspeed(),
     }

@@ -242,12 +242,16 @@
           <p>In ACS demo setup GUI, under <strong>Integration Secrets</strong>  follow these two steps.</p>
           <ol>
             <li>
-              Paste the webhook URL that you got from step four above.
+              Set <strong>Slack channel</strong> to the channel the webhook posts
+              to (for example <code>#acs-demo-notifier</code>). That value is
+              also the Central notifier name.
             </li>
-            <li>Paste the Slack channel URL by copying the Slack channel URL from Slack itself.</li>
+            <li>
+              Paste the Incoming Webhook URL from step four above.
+            </li>
           </ol>
           <p>Then click <strong>Save</strong>.</p>
-          <p>If you want to reset the notifier name and channel URL to the default values, click <strong>Restore defaults</strong>.</p>
+          <p>Restore defaults resets the channel to <code>#acs-demo-notifier</code> and keeps your webhook.</p>
         </li>
       </ol>
 

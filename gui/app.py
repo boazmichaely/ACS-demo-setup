@@ -456,6 +456,10 @@ HELP_DOCS: dict[str, tuple[str, Path]] = {
         "ACS Lightspeed demo",
         REPO_ROOT / "modules" / "acs-lightspeed" / "acs-lightspeed-demo.md",
     ),
+    "acs-lightspeed-llm": (
+        "ACS Lightspeed LLM credentials (EnMaaS)",
+        REPO_ROOT / "modules" / "acs-lightspeed" / "acs-lightspeed-llm.md",
+    ),
 }
 
 

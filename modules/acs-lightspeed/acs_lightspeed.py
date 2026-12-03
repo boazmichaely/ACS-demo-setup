@@ -484,7 +484,8 @@ def apply_llm_secret(settings: dict[str, str], *, dry_run: bool) -> None:
     if not token and not dry_run:
         raise RuntimeError(
             "OpenShift Lightspeed API token is empty - set it under Lab credentials → "
-            "Integration Secrets → OpenShift Lightspeed LLM"
+            "Integration Secrets → OpenShift Lightspeed LLM "
+            "(see /help?doc=acs-lightspeed-llm)"
         )
     # Use stringData so oc apply handles encoding.
     secret = {
@@ -502,8 +503,8 @@ def apply_llm_secret(settings: dict[str, str], *, dry_run: bool) -> None:
 
 
 def apply_olsconfig(settings: dict[str, str], *, dry_run: bool) -> None:
-    model = settings.get("model") or "gpt-4o"
-    url = settings.get("url") or "https://api.openai.com/v1"
+    model = settings.get("model") or "rits/zai-org/glm-5-3"
+    url = settings.get("url") or "https://api.enmaas.devshift.net/v1"
     provider_name = "myOpenai"
     ols = {
         "apiVersion": "ols.openshift.io/v1alpha1",
@@ -665,7 +666,9 @@ def cmd_run(plane: str | None, *, dry_run: bool) -> int:
             if not (settings.get("apiToken") or "").strip() and not dry_run:
                 emit_tsv(
                     "needs-run",
-                    "LLM API token missing in lab credentials (Integration Secrets → OpenShift Lightspeed LLM)",
+                    "LLM API token missing in lab credentials "
+                    "(Integration Secrets → OpenShift Lightspeed LLM; "
+                    "see /help?doc=acs-lightspeed-llm)",
                 )
                 return 1
             run_central_ocp(dry_run=dry_run, settings=settings)

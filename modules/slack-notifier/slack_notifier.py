@@ -95,7 +95,11 @@ def _raw_lab_slack_override() -> dict[str, Any]:
 
 
 def resolve_config(args: argparse.Namespace) -> tuple[dict[str, str], str]:
-    """Return (effective config, source: default|lab|flag)."""
+    """Return (effective config, source: default|lab|flag).
+
+    User-facing values are webhook + Slack channel. Central notifier name is
+    always the channel. ``--name`` is an alias for ``--channel-url``.
+    """
     defaults = load_defaults(ROOT)
     stored = _raw_lab_slack_override()
     lab_eff = effective_slack_notifier(stored, defaults=defaults)
@@ -103,12 +107,15 @@ def resolve_config(args: argparse.Namespace) -> tuple[dict[str, str], str]:
     flag_wh = (getattr(args, "webhook", None) or "").strip()
     flag_name = (getattr(args, "name", None) or "").strip()
     flag_ch = (getattr(args, "channel_url", None) or "").strip()
+    # Prefer --channel-url; --name is the same override for older scripts.
+    flag_channel = flag_ch or flag_name
 
-    if flag_wh or flag_name or flag_ch:
+    if flag_wh or flag_channel:
+        channel = flag_channel or lab_eff["channelUrl"]
         cfg = {
             "webhookUrl": flag_wh or lab_eff["webhookUrl"],
-            "notifierName": flag_name or lab_eff["notifierName"],
-            "channelUrl": flag_ch or lab_eff["channelUrl"],
+            "channelUrl": channel,
+            "notifierName": channel,
         }
         return cfg, "flag"
 
@@ -231,14 +238,13 @@ def build_sections(
 ) -> list[dict[str, Any]]:
     nid = (notifier or {}).get("id") or ""
     central_wh = ((notifier or {}).get("labelDefault") or "").strip()
-    channel = (cfg.get("channelUrl") or "").strip()
-    channel_line = channel if channel else "(no channel URL configured)"
+    channel = (cfg.get("channelUrl") or cfg.get("notifierName") or "").strip()
+    channel_line = channel if channel else "(no channel configured)"
     body_lines = [
-        f"Notifier name: {cfg.get('notifierName') or ''}",
+        f"Slack channel / Central notifier: {channel_line}",
         f"Central id: {nid or '(none)'}",
         f"Webhook source: {source}",
         f"Webhook URL: {cfg.get('webhookUrl') or ''}",
-        f"Channel: {channel_line}",
     ]
     if central_wh and central_wh != (cfg.get("webhookUrl") or "").strip():
         body_lines.append(f"Central labelDefault (drift): {central_wh}")
@@ -343,11 +349,9 @@ def assess(
     sections = build_sections(
         cfg, source, notifier=hit, state="ok", demo_policies=demo_policies
     )
-    # Prefer channel deep link in the one-line summary (GUI linkifies https://).
-    channel = (cfg.get("channelUrl") or "").strip()
+    # Status one-liner: channel label (Central notifier name).
+    channel = (cfg.get("channelUrl") or cfg.get("notifierName") or "").strip()
     if channel:
-        if not channel.startswith(("http://", "https://")):
-            channel = f"https://{channel}"
         msg = channel
     else:
         n = len(demo_policies)
@@ -519,7 +523,7 @@ def lab_context_lines(creds: dict[str, Any], cfg: dict[str, str]) -> list[str]:
         f"Lab: {lab_name}" + (f" ({lab_id})" if lab_id and lab_id != lab_name else ""),
         f"Central: {central}",
         f"Secured cluster: {sc_bit}",
-        f"Notifier: {cfg.get('notifierName') or ''}",
+        f"Channel: {cfg.get('channelUrl') or cfg.get('notifierName') or ''}",
         f"When: {when}",
     ]
     return lines
@@ -751,12 +755,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cli", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--webhook", default="", help="Override Incoming Webhook URL")
-    p.add_argument("--name", default="", help="Override Central notifier display name")
+    p.add_argument(
+        "--name",
+        default="",
+        help="Alias for --channel-url (Slack channel / Central notifier name)",
+    )
     p.add_argument(
         "--channel-url",
         default="",
         dest="channel_url",
-        help="Override Slack channel deep link for status folds",
+        help="Override Slack channel (also used as Central notifier name)",
     )
     sub = p.add_subparsers(dest="command", required=True)
 

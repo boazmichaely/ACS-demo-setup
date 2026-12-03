@@ -1,11 +1,17 @@
 # ACS Lightspeed demo notes
 
+Feature: ACS Lightspeed risk AI  
+Module: `acs-lightspeed`  
+PM: -
+
 Use after `acs-lightspeed` status is **ok**.
+
+LLM credentials and EnMaaS key setup: [`acs-lightspeed-llm.md`](/help?doc=acs-lightspeed-llm) (source of truth - do not copy those steps here).
 
 ## What you just installed
 
 - OpenShift Lightspeed on the **same OpenShift cluster as Central**
-- An LLM credential Secret + `OLSConfig` (default: OpenAI)
+- An LLM credential Secret + `OLSConfig` (default: EnMaaS via OpenAI-compatible API)
 - RBAC so Central’s ServiceAccount can call OLS (`ols-user`)
 - A NetworkPolicy allowing Central → OLS on port 8443
 
@@ -18,10 +24,6 @@ RHACS 5.0 Tech Preview then calls OLS for plain-language **Risk** explanations (
 3. Pick a non-trivial deployment (demo workloads from `ms-demo` / `init-demo` are good).
 4. Use the AI risk explanation control.
 5. Call out: output is **AI-generated** - security teams still decide remediation. Prefer Red Hat validated models when customers ask about model choice.
-
-## Lab credentials
-
-Integration Secrets → **OpenShift Lightspeed LLM**: provider / model / API URL / API token. The token never ships in git defaults.
 
 ## Uninstall
 

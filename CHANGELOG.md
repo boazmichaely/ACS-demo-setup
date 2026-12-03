@@ -7,6 +7,24 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-03
+
+### Added
+
+- Central lab credentials: collapsed **roxctl env** copy helper under Prefer (token vs password); builds a paste-ready shell snippet with `:443`, TLS skip, and the other auth var unset.
+- Central OpenShift: short hint for fetching an API token from the OpenShift Console (Copy login command → Display Token).
+- `acs-lightspeed-llm.md`: source of truth for EnMaaS / LLM API key provisioning (linked from CLI help and Integration Secrets).
+
+### Changed
+
+- `acs-lightspeed` default LLM is EnMaaS (`api.enmaas.devshift.net`, GLM 5.3).
+- Slack Integration Secrets: two fields only - Slack channel and Incoming Webhook URL. Central notifier name is always the channel (default `#acs-demo-notifier`).
+- New labs start with an empty secured-cluster list (no default `production` same-as-Central row).
+
+### Fixed
+
+- Prefer API token / Prefer admin password radios now read and write `authPreference` correctly.
+
 ## [0.1.3] - 2026-11-20
 
 ### Added
@@ -66,7 +84,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Installed version in the Help menu and soft update nudge when a newer GitHub Release exists.
 - Release workflow (`v*` tags → GitHub Release from this changelog).
 
-[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.4
 [0.1.3]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.3
 [0.1.2]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.2
 [0.1.1]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.1

@@ -56,7 +56,6 @@ const fields = {
   centralApiTokenExpires: document.getElementById("centralApiTokenExpires"),
   centralAdminUser: document.getElementById("centralAdminUser"),
   centralAdminPassword: document.getElementById("centralAdminPassword"),
-  slackNotifierName: document.getElementById("slackNotifierName"),
   slackWebhookUrl: document.getElementById("slackWebhookUrl"),
   slackChannelUrl: document.getElementById("slackChannelUrl"),
   olsProvider: document.getElementById("olsProvider"),
@@ -85,21 +84,33 @@ function emptySecuredCluster(name = "production") {
   };
 }
 
+function slackChannelFromStored(sn) {
+  const ch = (sn?.channelUrl || "").trim();
+  const name = (sn?.notifierName || "").trim();
+  const isHttp = /^https?:\/\//i.test(ch);
+  if (ch && !isHttp) return ch;
+  if (name) return name;
+  return "";
+}
+
 function slackNotifierDefaults() {
   const d = credDoc?.slackNotifierDefaults || {};
+  const channel =
+    slackChannelFromStored(d) ||
+    (d.notifierName || "").trim() ||
+    "#acs-demo-notifier";
   return {
     webhookUrl: (d.webhookUrl || "").trim(),
-    notifierName: (d.notifierName || "").trim() || "#acs-demo-notifier",
-    channelUrl: (d.channelUrl || "").trim(),
+    channelUrl: channel,
+    notifierName: channel,
   };
 }
 
 function restoreSlackNotifierDefaults() {
   const defs = slackNotifierDefaults();
-  // Shared default is notifier name only; keep lab webhook + channel as-is.
-  if (fields.slackNotifierName) {
-    fields.slackNotifierName.value = defs.notifierName || "#acs-demo-notifier";
-  }
+  const channel = defs.channelUrl || "#acs-demo-notifier";
+  // Shared default is channel (Central name); keep lab webhook as-is.
+  if (fields.slackChannelUrl) fields.slackChannelUrl.value = channel;
   const lab = editingLab();
   if (lab) {
     const currentWh = (
@@ -107,18 +118,12 @@ function restoreSlackNotifierDefaults() {
       lab.slackNotifier?.webhookUrl ||
       ""
     ).trim();
-    const currentCh = (
-      fields.slackChannelUrl?.value ||
-      lab.slackNotifier?.channelUrl ||
-      ""
-    ).trim();
     lab.slackNotifier = {
-      notifierName: defs.notifierName || "#acs-demo-notifier",
-      channelUrl: currentCh,
+      channelUrl: channel,
+      notifierName: channel,
       webhookUrl: currentWh,
     };
     if (fields.slackWebhookUrl) fields.slackWebhookUrl.value = currentWh;
-    if (fields.slackChannelUrl) fields.slackChannelUrl.value = currentCh;
     updateFoldMetas(lab);
   }
   syncSlackSecretsMissingHints();
@@ -147,8 +152,8 @@ function acsLightspeedDefaults() {
   const d = credDoc?.acsLightspeedDefaults || {};
   return {
     provider: (d.provider || "").trim() || "openai",
-    model: (d.model || "").trim() || "gpt-4o",
-    url: (d.url || "").trim() || "https://api.openai.com/v1",
+    model: (d.model || "").trim() || "rits/zai-org/glm-5-3",
+    url: (d.url || "").trim() || "https://api.enmaas.devshift.net/v1",
     apiToken: (d.apiToken || "").trim(),
   };
 }
@@ -166,14 +171,16 @@ function restoreOpenShiftLightspeedDefaults() {
     ""
   ).trim();
   if (fields.olsProvider) fields.olsProvider.value = defs.provider || "openai";
-  if (fields.olsModel) fields.olsModel.value = defs.model || "gpt-4o";
-  if (fields.olsUrl) fields.olsUrl.value = defs.url || "https://api.openai.com/v1";
+  if (fields.olsModel)
+    fields.olsModel.value = defs.model || "rits/zai-org/glm-5-3";
+  if (fields.olsUrl)
+    fields.olsUrl.value = defs.url || "https://api.enmaas.devshift.net/v1";
   if (fields.olsApiToken) fields.olsApiToken.value = currentToken;
   if (lab) {
     lab.openShiftLightspeed = {
       provider: defs.provider || "openai",
-      model: defs.model || "gpt-4o",
-      url: defs.url || "https://api.openai.com/v1",
+      model: defs.model || "rits/zai-org/glm-5-3",
+      url: defs.url || "https://api.enmaas.devshift.net/v1",
       apiToken: currentToken,
     };
     updateFoldMetas(lab);
@@ -193,7 +200,6 @@ function syncOlsSecretsMissingHints() {
 }
 
 function emptyLab(name = "new-lab") {
-  const sc = emptySecuredCluster("production");
   return {
     id: newId(),
     name,
@@ -210,8 +216,8 @@ function emptyLab(name = "new-lab") {
         authPreference: "apiToken",
       },
     },
-    securedClusters: [sc],
-    activeSecuredClusterId: sc.id,
+    securedClusters: [],
+    activeSecuredClusterId: "",
     slackNotifier: emptySlackNotifier(),
     openShiftLightspeed: emptyOpenShiftLightspeed(),
   };
@@ -2400,15 +2406,109 @@ async function saveCredentials() {
 }
 
 function authPrefValue() {
-  const selected = document.querySelector('input[name="centralAuthPref"]:checked');
+  const selected = document.querySelector('input[name="authPreference"]:checked');
   return selected?.value === "password" ? "password" : "apiToken";
 }
 
 function setAuthPref(value) {
   const radio = document.querySelector(
-    `input[name="centralAuthPref"][value="${value === "password" ? "password" : "apiToken"}"]`
+    `input[name="authPreference"][value="${value === "password" ? "password" : "apiToken"}"]`
   );
   if (radio) radio.checked = true;
+}
+
+function shellSingleQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+function roxctlEndpointFromConsole(url) {
+  let host = String(url || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "");
+  if (!host) return "";
+  if (!/:\d+$/.test(host)) host = `${host}:443`;
+  return host;
+}
+
+function buildRoxctlSnippet() {
+  const endpoint = roxctlEndpointFromConsole(fields.centralConsole?.value);
+  const mode = authPrefValue();
+  const token = (fields.centralApiToken?.value || "").trim();
+  const password = (fields.centralAdminPassword?.value || "").trim();
+  if (!endpoint) return "";
+  if (mode === "password" && !password) return "";
+  if (mode !== "password" && !token) return "";
+
+  const lines = [
+    `export ROX_ENDPOINT=${shellSingleQuote(endpoint)}`,
+    `export ROX_INSECURE_CLIENT=true`,
+    `export ROX_INSECURE_CLIENT_SKIP_TLS_VERIFY=true`,
+  ];
+  if (mode === "password") {
+    lines.push(`unset ROX_API_TOKEN`);
+    lines.push(`export ROX_ADMIN_PASSWORD=${shellSingleQuote(password)}`);
+  } else {
+    lines.push(`unset ROX_ADMIN_PASSWORD`);
+    lines.push(`export ROX_API_TOKEN=${shellSingleQuote(token)}`);
+  }
+  lines.push(`roxctl central whoami`);
+  return lines.join("\n");
+}
+
+function refreshRoxctlSnippet() {
+  const pre = document.getElementById("roxctlSnippet");
+  const btn = document.getElementById("btnRoxctlCopy");
+  if (!pre) return;
+  const text = buildRoxctlSnippet();
+  pre.textContent = text;
+  if (btn) btn.disabled = !text;
+}
+
+function setupRoxctlSnippet() {
+  const btn = document.getElementById("btnRoxctlCopy");
+  if (btn && !btn.dataset.roxctlWired) {
+    btn.dataset.roxctlWired = "1";
+    btn.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const text = buildRoxctlSnippet();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      btn.innerHTML = copyIconHtml("done");
+      btn.classList.add("cred-copy-btn--ok");
+      window.setTimeout(() => {
+        btn.innerHTML = copyIconHtml("content_copy");
+        btn.classList.remove("cred-copy-btn--ok");
+      }, 1200);
+    });
+  }
+
+  document.querySelectorAll('input[name="authPreference"]').forEach((radio) => {
+    if (radio.dataset.roxctlWired) return;
+    radio.dataset.roxctlWired = "1";
+    radio.addEventListener("change", refreshRoxctlSnippet);
+  });
+
+  ["centralConsole", "centralApiToken", "centralAdminPassword"].forEach((id) => {
+    const el = fields[id];
+    if (!el || el.dataset.roxctlWired) return;
+    el.dataset.roxctlWired = "1";
+    el.addEventListener("input", refreshRoxctlSnippet);
+  });
+
+  refreshRoxctlSnippet();
 }
 
 function copyIconHtml(name) {
@@ -2626,16 +2726,23 @@ function updateFoldMetas(lab) {
   }
   const sn = lab?.slackNotifier || emptySlackNotifier();
   const defs = slackNotifierDefaults();
-  const snName = (sn.notifierName || defs.notifierName || "#acs-demo-notifier").trim();
+  const snChannel =
+    slackChannelFromStored(sn) ||
+    defs.channelUrl ||
+    "#acs-demo-notifier";
   const wh = (sn.webhookUrl || "").trim() || (defs.webhookUrl || "").trim();
   const whBit = !wh ? "no webhook" : "webhook set";
   if (slackMeta) {
-    slackMeta.textContent = `${snName} · ${whBit}`;
+    slackMeta.textContent = `${snChannel} · ${whBit}`;
   }
   const olsMeta = document.getElementById("lightspeedFoldMeta");
   const ols = lab?.openShiftLightspeed || emptyOpenShiftLightspeed();
   const olsDefs = acsLightspeedDefaults();
-  const olsModel = (ols.model || olsDefs.model || "gpt-4o").trim();
+  const olsModel = (
+    ols.model ||
+    olsDefs.model ||
+    "rits/zai-org/glm-5-3"
+  ).trim();
   const olsToken = (ols.apiToken || "").trim();
   if (olsMeta) {
     olsMeta.textContent = `${olsModel} · ${olsToken ? "token set" : "no token"}`;
@@ -2923,19 +3030,18 @@ function fillEditingLabForm() {
   fields.centralAdminUser.value = central.adminUsername || "";
   fields.centralAdminPassword.value = central.adminPassword || "";
   setAuthPref(central.authPreference);
+  refreshRoxctlSnippet();
 
   const sn = lab.slackNotifier || emptySlackNotifier();
   const snDefs = slackNotifierDefaults();
-  if (fields.slackNotifierName) {
-    fields.slackNotifierName.value =
-      sn.notifierName || snDefs.notifierName || "#acs-demo-notifier";
-  }
   if (fields.slackWebhookUrl) {
-    // Webhook + channel are credentials-only (shared defaults never ship URLs).
     fields.slackWebhookUrl.value = (sn.webhookUrl || "").trim();
   }
   if (fields.slackChannelUrl) {
-    fields.slackChannelUrl.value = (sn.channelUrl || "").trim();
+    fields.slackChannelUrl.value =
+      slackChannelFromStored(sn) ||
+      snDefs.channelUrl ||
+      "#acs-demo-notifier";
   }
 
   const centralFold = document.getElementById("centralFold");
@@ -2951,10 +3057,12 @@ function fillEditingLabForm() {
     fields.olsProvider.value = ols.provider || olsDefs.provider || "openai";
   }
   if (fields.olsModel) {
-    fields.olsModel.value = ols.model || olsDefs.model || "gpt-4o";
+    fields.olsModel.value =
+      ols.model || olsDefs.model || "rits/zai-org/glm-5-3";
   }
   if (fields.olsUrl) {
-    fields.olsUrl.value = ols.url || olsDefs.url || "https://api.openai.com/v1";
+    fields.olsUrl.value =
+      ols.url || olsDefs.url || "https://api.enmaas.devshift.net/v1";
   }
   if (fields.olsApiToken) {
     fields.olsApiToken.value = ols.apiToken || "";
@@ -2996,11 +3104,15 @@ function buildCredentialsPayload() {
     },
     securedClusters: scRows,
     activeSecuredClusterId: activeSc,
-    slackNotifier: {
-      webhookUrl: fields.slackWebhookUrl?.value || "",
-      notifierName: (fields.slackNotifierName?.value || "").trim() || "#acs-demo-notifier",
-      channelUrl: fields.slackChannelUrl?.value || "",
-    },
+    slackNotifier: (() => {
+      const channel =
+        (fields.slackChannelUrl?.value || "").trim() || "#acs-demo-notifier";
+      return {
+        webhookUrl: fields.slackWebhookUrl?.value || "",
+        channelUrl: channel,
+        notifierName: channel,
+      };
+    })(),
     openShiftLightspeed: {
       provider: (fields.olsProvider?.value || "").trim() || "openai",
       model: (fields.olsModel?.value || "").trim(),
@@ -3124,11 +3236,14 @@ function normalizeLabForCompare(lab) {
     securedClusters: lab.securedClusters || [],
     activeSecuredClusterId: lab.activeSecuredClusterId || "",
     // Integration Secrets must dirty Save on their own.
-    slackNotifier: {
-      webhookUrl: (sn.webhookUrl || "").trim(),
-      notifierName: (sn.notifierName || "").trim(),
-      channelUrl: (sn.channelUrl || "").trim(),
-    },
+    slackNotifier: (() => {
+      const channel = slackChannelFromStored(sn);
+      return {
+        webhookUrl: (sn.webhookUrl || "").trim(),
+        channelUrl: channel,
+        notifierName: channel,
+      };
+    })(),
     openShiftLightspeed: {
       provider: (lab.openShiftLightspeed?.provider || "").trim() || "openai",
       model: (lab.openShiftLightspeed?.model || "").trim(),
@@ -3474,7 +3589,9 @@ fields.slackChannelUrl?.addEventListener("input", () => {
   const lab = editingLab();
   if (lab) {
     lab.slackNotifier = lab.slackNotifier || emptySlackNotifier();
-    lab.slackNotifier.channelUrl = (fields.slackChannelUrl.value || "").trim();
+    const channel = (fields.slackChannelUrl.value || "").trim();
+    lab.slackNotifier.channelUrl = channel;
+    lab.slackNotifier.notifierName = channel;
     updateFoldMetas(lab);
   }
 });
@@ -3505,17 +3622,6 @@ document.getElementById("btnOlsRestoreDefaults")?.addEventListener("click", (e) 
 document.getElementById("btnSlackRestoreDefaults")?.addEventListener("click", (e) => {
   e.preventDefault();
   restoreSlackNotifierDefaults();
-});
-document.getElementById("btnSlackOpenChannel")?.addEventListener("click", (e) => {
-  e.preventDefault();
-  const raw = (
-    fields.slackChannelUrl?.value ||
-    slackNotifierDefaults().channelUrl ||
-    ""
-  ).trim();
-  if (!raw) return;
-  const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  window.open(href, "_blank", "noopener,noreferrer");
 });
 activeLabSelect?.addEventListener("change", () => {
   switchActiveLab(activeLabSelect.value).catch((e) => setCredFeedback(e.message, true));
@@ -3578,6 +3684,7 @@ async function init() {
     if (logEl) logEl.textContent = "";
     await markPageLoadInDiskLog();
     setupCredentialCopyButtons();
+    setupRoxctlSnippet();
     // Version + soft update nudge (non-blocking vs status refresh).
     void loadInstalledVersionAndMaybeNudge();
     bindModulesColumnResize();

@@ -1,6 +1,8 @@
 """Committed defaults for OpenShift Lightspeed LLM settings (non-secret).
 
 apiToken is intentionally empty here - it is credentials-only (per lab).
+Default endpoint is Red Hat EnMaaS (OpenAI-compatible). Provisioning steps:
+modules/acs-lightspeed/acs-lightspeed-llm.md
 """
 
 from __future__ import annotations
@@ -12,10 +14,11 @@ from typing import Any
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULTS_REL = Path("config") / "acs-lightspeed.defaults.json"
 
+# Keep in sync with config/acs-lightspeed.defaults.json
 _FALLBACK = {
     "provider": "openai",
-    "model": "gpt-4o",
-    "url": "https://api.openai.com/v1",
+    "model": "rits/zai-org/glm-5-3",
+    "url": "https://api.enmaas.devshift.net/v1",
     "apiToken": "",
 }
 
@@ -44,9 +47,9 @@ def load_defaults(repo_root: Path | None = None) -> dict[str, str]:
     provider = (out.get("provider") or "openai").strip().lower()
     out["provider"] = provider if provider in VALID_PROVIDERS else "openai"
     if not out.get("model"):
-        out["model"] = "gpt-4o"
+        out["model"] = _FALLBACK["model"]
     if not out.get("url"):
-        out["url"] = "https://api.openai.com/v1"
+        out["url"] = _FALLBACK["url"]
     return out
 
 
@@ -64,8 +67,10 @@ def effective_open_shift_lightspeed(
     )
     if provider not in VALID_PROVIDERS:
         provider = "openai"
-    model = (src.get("model") or "").strip() or (base.get("model") or "gpt-4o")
-    url = (src.get("url") or "").strip() or (base.get("url") or "https://api.openai.com/v1")
+    model = (src.get("model") or "").strip() or (
+        base.get("model") or _FALLBACK["model"]
+    )
+    url = (src.get("url") or "").strip() or (base.get("url") or _FALLBACK["url"])
     token = (src.get("apiToken") or "").strip() or (base.get("apiToken") or "")
     return {
         "provider": provider,
@@ -91,8 +96,8 @@ def store_open_shift_lightspeed_override(
     url_in = (src.get("url") or "").strip()
     token_in = (src.get("apiToken") or "").strip()
     provider_def = (base.get("provider") or "openai").strip().lower()
-    model_def = (base.get("model") or "gpt-4o").strip()
-    url_def = (base.get("url") or "https://api.openai.com/v1").strip()
+    model_def = (base.get("model") or _FALLBACK["model"]).strip()
+    url_def = (base.get("url") or _FALLBACK["url"]).strip()
     token_prev = (prev.get("apiToken") or "").strip()
     provider = provider_in or provider_def
     if provider not in VALID_PROVIDERS:

@@ -22,10 +22,16 @@ usage() {
   cat <<EOF
 # acs-lightspeed
 
-Installs and configures **OpenShift Lightspeed** on Central’s OpenShift cluster
-(with a real LLM via lab Integration Secrets), grants Central’s ServiceAccount
-\`ols-user\`, allows Central traffic to OLS, then verifies RHACS 5.0 Lightspeed
-connectivity (\`ROX_LIGHTSPEED_RISK_SUMMARY\` + \`GET /v1/lightspeed/status\`).
+Installs and configures **OpenShift Lightspeed** on Central’s OpenShift cluster,
+grants Central’s ServiceAccount \`ols-user\`, allows Central traffic to OLS, then
+verifies RHACS 5.0 Lightspeed connectivity (\`ROX_LIGHTSPEED_RISK_SUMMARY\` +
+\`GET /v1/lightspeed/status\`).
+
+Default LLM is **EnMaaS** (OpenAI-compatible). Paste your EnMaaS API token under
+Integration Secrets before \`--run\`.
+
+LLM credentials / key provisioning (source of truth):
+[\`acs-lightspeed-llm.md\`](/help?doc=acs-lightspeed-llm)
 
 Talk track: [\`acs-lightspeed-demo.md\`](/help?doc=acs-lightspeed-demo)
 
@@ -59,7 +65,9 @@ $(basename "$0") --uninstall [--dry-run] [--plane central-api|central-ocp]
 ## Pre Conditions
 
 - RHACS 5.0+ Central running on OpenShift (same cluster that will host OLS)
-- Lab credentials: Central OpenShift access + LLM API token under Integration Secrets → OpenShift Lightspeed LLM
+- Central OpenShift access in lab credentials
+- EnMaaS (or override) API token under Integration Secrets → OpenShift Lightspeed LLM
+  - how to provision: [\`acs-lightspeed-llm.md\`](/help?doc=acs-lightspeed-llm)
 
 ## Side effects
 
