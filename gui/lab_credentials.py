@@ -17,6 +17,7 @@ if str(REPO_ROOT_FOR_LIB) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT_FOR_LIB))
 
 from lib.lab_doc import (  # noqa: E402
+    LAB_CREDENTIALS_VERSION,
     active_lab,
     active_secured_cluster,
     empty_lab,
@@ -26,6 +27,7 @@ from lib.lab_doc import (  # noqa: E402
     flatten_active_lab,
     lab_log_blurb,
     normalize_document,
+    normalize_registry_auth,
 )
 from lib.acs_lightspeed_defaults import (  # noqa: E402
     effective_open_shift_lightspeed,
@@ -40,6 +42,8 @@ from lib.slack_notifier_defaults import (  # noqa: E402
 
 DEFAULT_RELATIVE_PATH = "lab-credentials.json"
 LEGACY_RELATIVE_PATH = "central-credentials.json"
+BACKUP_DIR_RELATIVE = Path(".cache") / "lab-credentials-backups"
+BACKUP_KEEP = 30
 
 
 def credentials_path(repo_root: Path) -> Path:
@@ -50,7 +54,40 @@ def credentials_path(repo_root: Path) -> Path:
 
 
 def empty_document(repo_root: Path) -> dict[str, Any]:
-    return empty_v2_document()
+    return empty_v2_document()  # alias → current LAB_CREDENTIALS_VERSION
+
+
+def _backup_credentials_file(
+    path: Path, *, reason: str, repo_root: Path | None = None
+) -> Path | None:
+    """Copy credentials file aside before migration/replace. Returns backup path or None."""
+    if not path.is_file():
+        return None
+    safe_reason = (
+        "".join(c if c.isalnum() or c in "-_" else "-" for c in (reason or "backup"))[:48]
+        or "backup"
+    )
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    # Prefer repo .cache when we know the repo root; otherwise a sibling folder.
+    if repo_root is not None:
+        bak_dir = Path(repo_root) / BACKUP_DIR_RELATIVE
+    else:
+        bak_dir = path.parent / ".lab-credentials-backups"
+    bak_dir.mkdir(parents=True, exist_ok=True)
+    dest = bak_dir / f"lab-credentials.{safe_reason}.{stamp}.json"
+    dest.write_bytes(path.read_bytes())
+    dest.chmod(0o600)
+    backups = sorted(
+        bak_dir.glob("lab-credentials.*.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for old in backups[BACKUP_KEEP:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    return dest
 
 
 def _jwt_token_meta(token: str) -> tuple[str, str]:
@@ -91,23 +128,54 @@ def _enrich_doc_tokens(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_raw(repo_root: Path) -> dict[str, Any]:
-    """Load credentials file as normalized v2 document."""
+    """Load credentials file as normalized current-version document."""
     path = credentials_path(repo_root)
     raw: dict[str, Any] | None = None
+    legacy = repo_root / LEGACY_RELATIVE_PATH
+    from_legacy = False
     if path.is_file():
         raw = json.loads(path.read_text(encoding="utf-8"))
-    else:
-        legacy = repo_root / LEGACY_RELATIVE_PATH
-        if legacy.is_file():
-            raw = json.loads(legacy.read_text(encoding="utf-8"))
+    elif legacy.is_file():
+        raw = json.loads(legacy.read_text(encoding="utf-8"))
+        from_legacy = True
+
+    incoming_lab_count = len(raw.get("labs") or []) if isinstance(raw, dict) else 0
+    if isinstance(raw, dict) and "centralCluster" in raw and "labs" not in raw:
+        incoming_lab_count = 1  # v1 single-lab shape
 
     doc = _enrich_doc_tokens(normalize_document(raw))
+    migrated_lab_count = len(doc.get("labs") or [])
 
-    # Persist migration to v2 when the on-disk file was still v1 / legacy
-    if path.is_file() and raw is not None and raw.get("version") != 2:
+    # Never persist a collapse to the empty default template over a richer file.
+    if (
+        path.is_file()
+        and raw is not None
+        and incoming_lab_count > 1
+        and migrated_lab_count <= 1
+        and (doc.get("activeLabId") == "default" or (doc.get("labs") or [{}])[0].get("id") == "default")
+    ):
+        raise RuntimeError(
+            "lab-credentials migration refused to replace a multi-lab file with the "
+            "empty default template; file left unchanged. "
+            f"Restore from {BACKUP_DIR_RELATIVE}/ if needed."
+        )
+
+    # Persist migration when on-disk version is older than current schema
+    if path.is_file() and raw is not None and raw.get("version") != LAB_CREDENTIALS_VERSION:
+        from_ver = raw.get("version")
+        _backup_credentials_file(
+            path,
+            reason=f"pre-migrate-v{from_ver}-to-v{LAB_CREDENTIALS_VERSION}",
+            repo_root=repo_root,
+        )
         _write_doc(path, doc)
-    elif not path.is_file() and raw is not None:
-        # Migrated from legacy path — write modern file
+    elif from_legacy and raw is not None:
+        # Migrated from legacy path — backup legacy, write modern file
+        _backup_credentials_file(
+            legacy,
+            reason="pre-migrate-legacy-central-credentials",
+            repo_root=repo_root,
+        )
         _write_doc(path, doc)
 
     return doc
@@ -170,10 +238,27 @@ def merge_and_save(repo_root: Path, incoming: dict[str, Any]) -> Path:
     """Save full v2 document from GUI payload (activeLabId + labs[])."""
     existing = load_raw(repo_root)
     existing_by_id = {lab.get("id"): lab for lab in existing.get("labs") or []}
+    existing_labs = existing.get("labs") or []
 
     incoming_labs = incoming.get("labs")
     if not isinstance(incoming_labs, list) or not incoming_labs:
         raise ValueError("labs must be a non-empty array")
+
+    # Guard: do not let a stale/empty GUI payload wipe a multi-lab file down to
+    # the blank "default" template.
+    if len(existing_labs) > 1 and len(incoming_labs) == 1:
+        only = incoming_labs[0] if isinstance(incoming_labs[0], dict) else {}
+        only_id = (only.get("id") or "").strip()
+        only_name = (only.get("name") or "").strip().lower()
+        if only_id == "default" or only_name == "default":
+            raise ValueError(
+                "refusing to replace multi-lab credentials with a single "
+                "'default' lab; reload the page and try Save again "
+                f"(backups: {BACKUP_DIR_RELATIVE}/)"
+            )
+
+    path = credentials_path(repo_root)
+    _backup_credentials_file(path, reason="pre-save", repo_root=repo_root)
 
     merged_labs: list[dict[str, Any]] = []
     for lab_in in incoming_labs:
@@ -256,6 +341,34 @@ def merge_and_save(repo_root: Path, incoming: dict[str, Any]) -> Path:
                 repo_root=repo_root,
             )
 
+        prev_reg = normalize_registry_auth(prev.get("registryAuth"))
+        if isinstance(lab_in.get("registryAuth"), dict):
+            reg_in = lab_in["registryAuth"]
+            rsa_in = (
+                reg_in.get("redhatRegistryServiceAccount")
+                if isinstance(reg_in.get("redhatRegistryServiceAccount"), dict)
+                else {}
+            )
+            rsa_prev = prev_reg["redhatRegistryServiceAccount"]
+            registry_auth = {
+                "openshiftPullSecret": _merge_secret(
+                    reg_in.get("openshiftPullSecret") or "",
+                    prev_reg.get("openshiftPullSecret") or "",
+                ),
+                "redhatRegistryServiceAccount": {
+                    "username": _merge_secret(
+                        rsa_in.get("username") or "",
+                        rsa_prev.get("username") or "",
+                    ),
+                    "token": _merge_secret(
+                        rsa_in.get("token") or "",
+                        rsa_prev.get("token") or "",
+                    ),
+                },
+            }
+        else:
+            registry_auth = prev_reg
+
         merged_labs.append(
             {
                 "id": lab_id,
@@ -266,6 +379,7 @@ def merge_and_save(repo_root: Path, incoming: dict[str, Any]) -> Path:
                 "activeSecuredClusterId": active_sc,
                 "slackNotifier": slack_notifier,
                 "openShiftLightspeed": open_shift_lightspeed,
+                "registryAuth": registry_auth,
             }
         )
 
@@ -275,11 +389,10 @@ def merge_and_save(repo_root: Path, incoming: dict[str, Any]) -> Path:
 
     doc = {
         "$schema": "./config/lab-credentials.schema.json",
-        "version": 2,
+        "version": LAB_CREDENTIALS_VERSION,
         "activeLabId": active_lab_id,
         "labs": merged_labs,
     }
-    path = credentials_path(repo_root)
     _write_doc(path, doc)
     return path
 
@@ -356,6 +469,7 @@ def for_api_response(repo_root: Path) -> dict[str, Any]:
                 ),
                 "slackNotifier": sn_eff,
                 "openShiftLightspeed": ols_eff,
+                "registryAuth": normalize_registry_auth(lab.get("registryAuth")),
             }
         )
 
@@ -371,11 +485,20 @@ def for_api_response(repo_root: Path) -> dict[str, Any]:
     except Exception:
         central_host = ""
 
+    path = credentials_path(repo_root)
+    file_modified = ""
+    if path.is_file():
+        file_modified = datetime.fromtimestamp(
+            path.stat().st_mtime
+        ).strftime("%Y-%m-%d %H:%M")
+    schema_version = int(raw.get("version") or LAB_CREDENTIALS_VERSION)
+
     return {
-        "filePath": str(credentials_path(repo_root)),
-        "saved": credentials_path(repo_root).is_file()
-        or (repo_root / LEGACY_RELATIVE_PATH).is_file(),
-        "version": 2,
+        "filePath": str(path),
+        "fileSchemaVersion": schema_version,
+        "fileModifiedAt": file_modified,
+        "saved": path.is_file() or (repo_root / LEGACY_RELATIVE_PATH).is_file(),
+        "version": LAB_CREDENTIALS_VERSION,
         "activeLabId": raw.get("activeLabId") or (labs_out[0]["id"] if labs_out else ""),
         "labs": labs_out,
         "slackNotifierDefaults": slack_defaults,

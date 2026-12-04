@@ -45,7 +45,7 @@ Implementation target: **PatternFly v6** + **Project Felt** (`pf-v6-theme-felt`)
 
 ## 3. Lab credentials (multi-lab)
 
-Collapsible **"Lab credentials"** panel (**collapsed by default**). Schema **v2**: `activeLabId` + `labs[]`. See `config/lab-credentials.schema.json`.
+Collapsible **"Lab credentials"** panel (**collapsed by default**). Schema **v3**: `activeLabId` + `labs[]` + per-lab `registryAuth`. See `config/lab-credentials.schema.json`.
 
 | ID | Requirement |
 |----|-------------|

@@ -372,6 +372,11 @@ body:has(#page) {
   word-break: break-all;
 }
 
+.demo-cred-path__meta {
+  color: var(--pf-t--global--text--color--subtle);
+  white-space: nowrap;
+}
+
 .cred-field-wrap {
   display: flex;
   align-items: center;

@@ -62,6 +62,9 @@ const fields = {
   olsModel: document.getElementById("olsModel"),
   olsUrl: document.getElementById("olsUrl"),
   olsApiToken: document.getElementById("olsApiToken"),
+  openshiftPullSecret: document.getElementById("openshiftPullSecret"),
+  redhatRegistryUsername: document.getElementById("redhatRegistryUsername"),
+  redhatRegistryToken: document.getElementById("redhatRegistryToken"),
 };
 
 function newId() {
@@ -199,6 +202,13 @@ function syncOlsSecretsMissingHints() {
   }
 }
 
+function emptyRegistryAuth() {
+  return {
+    openshiftPullSecret: "",
+    redhatRegistryServiceAccount: { username: "", token: "" },
+  };
+}
+
 function emptyLab(name = "new-lab") {
   return {
     id: newId(),
@@ -220,7 +230,25 @@ function emptyLab(name = "new-lab") {
     activeSecuredClusterId: "",
     slackNotifier: emptySlackNotifier(),
     openShiftLightspeed: emptyOpenShiftLightspeed(),
+    registryAuth: emptyRegistryAuth(),
   };
+}
+
+function parseOpenshiftPullSecretStatus(raw) {
+  const text = (raw || "").trim();
+  if (!text) return { ok: false, label: "not set" };
+  try {
+    const doc = JSON.parse(text);
+    const auths = doc?.auths || {};
+    const quay = Boolean(auths["quay.io"]?.auth);
+    const rhel = Boolean(auths["registry.redhat.io"]?.auth);
+    if (quay && rhel) return { ok: true, label: "quay.io + registry.redhat.io set" };
+    if (quay) return { ok: true, label: "quay.io set" };
+    if (rhel) return { ok: false, label: "missing quay.io" };
+    return { ok: false, label: "no quay.io / registry.redhat.io auths" };
+  } catch {
+    return { ok: false, label: "invalid JSON" };
+  }
 }
 
 function labById(labId) {
@@ -2747,6 +2775,22 @@ function updateFoldMetas(lab) {
   if (olsMeta) {
     olsMeta.textContent = `${olsModel} · ${olsToken ? "token set" : "no token"}`;
   }
+  const reg = lab?.registryAuth || emptyRegistryAuth();
+  const pullMeta = document.getElementById("openshiftPullSecretFoldMeta");
+  const pullStatus = document.getElementById("openshiftPullSecretStatus");
+  const pullParsed = parseOpenshiftPullSecretStatus(reg.openshiftPullSecret);
+  if (pullMeta) pullMeta.textContent = pullParsed.label;
+  if (pullStatus) pullStatus.textContent = pullParsed.label;
+  const rsaMeta = document.getElementById("redhatRegistrySaFoldMeta");
+  const rsa = reg.redhatRegistryServiceAccount || {};
+  const rsaUser = (rsa.username || "").trim();
+  const rsaTok = (rsa.token || "").trim();
+  if (rsaMeta) {
+    if (rsaUser && rsaTok) rsaMeta.textContent = "username + token set";
+    else if (rsaUser) rsaMeta.textContent = "username set · no token";
+    else if (rsaTok) rsaMeta.textContent = "token set · no username";
+    else rsaMeta.textContent = "not set";
+  }
   updateCredPanelChrome();
 }
 
@@ -3048,6 +3092,10 @@ function fillEditingLabForm() {
   if (centralFold) centralFold.open = false;
   const slackFold = document.getElementById("slackFold");
   if (slackFold) slackFold.open = false;
+  const pullFold = document.getElementById("openshiftPullSecretFold");
+  if (pullFold) pullFold.open = false;
+  const rsaFold = document.getElementById("redhatRegistrySaFold");
+  if (rsaFold) rsaFold.open = false;
   const lightspeedFold = document.getElementById("lightspeedFold");
   if (lightspeedFold) lightspeedFold.open = false;
 
@@ -3066,6 +3114,19 @@ function fillEditingLabForm() {
   }
   if (fields.olsApiToken) {
     fields.olsApiToken.value = ols.apiToken || "";
+  }
+
+  const reg = lab.registryAuth || emptyRegistryAuth();
+  if (fields.openshiftPullSecret) {
+    fields.openshiftPullSecret.value = reg.openshiftPullSecret || "";
+  }
+  if (fields.redhatRegistryUsername) {
+    fields.redhatRegistryUsername.value =
+      reg.redhatRegistryServiceAccount?.username || "";
+  }
+  if (fields.redhatRegistryToken) {
+    fields.redhatRegistryToken.value =
+      reg.redhatRegistryServiceAccount?.token || "";
   }
 
   renderSecuredClusters(lab);
@@ -3119,6 +3180,13 @@ function buildCredentialsPayload() {
       url: (fields.olsUrl?.value || "").trim(),
       apiToken: fields.olsApiToken?.value || "",
     },
+    registryAuth: {
+      openshiftPullSecret: fields.openshiftPullSecret?.value || "",
+      redhatRegistryServiceAccount: {
+        username: (fields.redhatRegistryUsername?.value || "").trim(),
+        token: (fields.redhatRegistryToken?.value || "").trim(),
+      },
+    },
   };
 
   const labs = (credDoc.labs || []).map((existing) =>
@@ -3136,6 +3204,21 @@ function buildCredentialsPayload() {
 
 function applyCredentialsResponse(data, { keepEditingId } = {}) {
   credFilePath.textContent = data.filePath || "lab-credentials.json";
+  const credFileMeta = document.getElementById("credFileMeta");
+  if (credFileMeta) {
+    const ver = data.fileSchemaVersion ?? data.version;
+    const modified = (data.fileModifiedAt || "").trim();
+    if (ver != null && modified) {
+      credFileMeta.textContent = `(v${ver}, ${modified})`;
+      credFileMeta.hidden = false;
+    } else if (ver != null) {
+      credFileMeta.textContent = `(v${ver})`;
+      credFileMeta.hidden = false;
+    } else {
+      credFileMeta.textContent = "";
+      credFileMeta.hidden = true;
+    }
+  }
   credDoc = {
     activeLabId: data.activeLabId || "",
     labs: Array.isArray(data.labs) ? data.labs : [],
@@ -3249,6 +3332,17 @@ function normalizeLabForCompare(lab) {
       model: (lab.openShiftLightspeed?.model || "").trim(),
       url: (lab.openShiftLightspeed?.url || "").trim(),
       apiToken: (lab.openShiftLightspeed?.apiToken || "").trim(),
+    },
+    registryAuth: {
+      openshiftPullSecret: (lab.registryAuth?.openshiftPullSecret || "").trim(),
+      redhatRegistryServiceAccount: {
+        username: (
+          lab.registryAuth?.redhatRegistryServiceAccount?.username || ""
+        ).trim(),
+        token: (
+          lab.registryAuth?.redhatRegistryServiceAccount?.token || ""
+        ).trim(),
+      },
     },
   };
 }
@@ -3613,6 +3707,26 @@ fields.olsProvider?.addEventListener("change", syncOlsFromForm);
 fields.olsModel?.addEventListener("input", syncOlsFromForm);
 fields.olsUrl?.addEventListener("input", syncOlsFromForm);
 fields.olsApiToken?.addEventListener("input", syncOlsFromForm);
+
+function syncRegistryAuthFromForm() {
+  const lab = editingLab();
+  if (!lab) return;
+  lab.registryAuth = lab.registryAuth || emptyRegistryAuth();
+  lab.registryAuth.openshiftPullSecret =
+    fields.openshiftPullSecret?.value || "";
+  lab.registryAuth.redhatRegistryServiceAccount = {
+    username: (fields.redhatRegistryUsername?.value || "").trim(),
+    token: (fields.redhatRegistryToken?.value || "").trim(),
+  };
+  updateFoldMetas(lab);
+}
+
+fields.openshiftPullSecret?.addEventListener("input", syncRegistryAuthFromForm);
+fields.redhatRegistryUsername?.addEventListener(
+  "input",
+  syncRegistryAuthFromForm
+);
+fields.redhatRegistryToken?.addEventListener("input", syncRegistryAuthFromForm);
 
 document.getElementById("btnOlsRestoreDefaults")?.addEventListener("click", (e) => {
   e.preventDefault();

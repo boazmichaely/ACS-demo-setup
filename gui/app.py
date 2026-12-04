@@ -96,6 +96,18 @@ class OpenShiftLightspeedIn(BaseModel):
     apiToken: str = ""
 
 
+class RedHatRegistryServiceAccountIn(BaseModel):
+    username: str = ""
+    token: str = ""
+
+
+class RegistryAuthIn(BaseModel):
+    openshiftPullSecret: str = ""
+    redhatRegistryServiceAccount: RedHatRegistryServiceAccountIn = Field(
+        default_factory=RedHatRegistryServiceAccountIn
+    )
+
+
 class LabIn(BaseModel):
     id: str = ""
     name: str = ""
@@ -107,6 +119,7 @@ class LabIn(BaseModel):
     openShiftLightspeed: OpenShiftLightspeedIn = Field(
         default_factory=OpenShiftLightspeedIn
     )
+    registryAuth: RegistryAuthIn = Field(default_factory=RegistryAuthIn)
 
 
 class LabCredentialsIn(BaseModel):
@@ -459,6 +472,10 @@ HELP_DOCS: dict[str, tuple[str, Path]] = {
     "acs-lightspeed-llm": (
         "ACS Lightspeed LLM credentials (EnMaaS)",
         REPO_ROOT / "modules" / "acs-lightspeed" / "acs-lightspeed-llm.md",
+    ),
+    "registries-auth": (
+        "Registry credentials (Quay + Registry Service Account)",
+        REPO_ROOT / "modules" / "registries" / "registries-auth.md",
     ),
 }
 

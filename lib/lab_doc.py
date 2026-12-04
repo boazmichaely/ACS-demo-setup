@@ -1,4 +1,4 @@
-"""lab-credentials.json document helpers (v1 migrate → v2; flatten active lab for modules)."""
+"""lab-credentials.json document helpers (migrate → current; flatten active lab for modules)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,9 @@ import re
 import uuid
 from typing import Any
 from urllib.parse import urlparse
+
+# Keep in sync with config/lab-credentials.schema.json ``version``.
+LAB_CREDENTIALS_VERSION = 3
 
 
 def _slug(text: str, fallback: str = "lab") -> str:
@@ -110,6 +113,31 @@ def normalize_open_shift_lightspeed(raw: Any) -> dict[str, Any]:
     }
 
 
+def empty_redhat_registry_service_account() -> dict[str, str]:
+    return {"username": "", "token": ""}
+
+
+def empty_registry_auth() -> dict[str, Any]:
+    return {
+        "openshiftPullSecret": "",
+        "redhatRegistryServiceAccount": empty_redhat_registry_service_account(),
+    }
+
+
+def normalize_registry_auth(raw: Any) -> dict[str, Any]:
+    """Ensure registryAuth shape; never invent secrets."""
+    src = raw if isinstance(raw, dict) else {}
+    rsa = src.get("redhatRegistryServiceAccount")
+    rsa_src = rsa if isinstance(rsa, dict) else {}
+    return {
+        "openshiftPullSecret": src.get("openshiftPullSecret") or "",
+        "redhatRegistryServiceAccount": {
+            "username": (rsa_src.get("username") or "").strip(),
+            "token": (rsa_src.get("token") or "").strip(),
+        },
+    }
+
+
 def empty_lab(*, lab_id: str | None = None, name: str = "default") -> dict[str, Any]:
     lid = lab_id or "default"
     return {
@@ -124,14 +152,20 @@ def empty_lab(*, lab_id: str | None = None, name: str = "default") -> dict[str, 
         "activeSecuredClusterId": "",
         "slackNotifier": empty_slack_notifier(),
         "openShiftLightspeed": empty_open_shift_lightspeed(),
+        "registryAuth": empty_registry_auth(),
     }
 
 
 def empty_v2_document() -> dict[str, Any]:
+    """Backward-compatible alias; returns current-version empty document."""
+    return empty_document()
+
+
+def empty_document() -> dict[str, Any]:
     lab = empty_lab(lab_id="default", name="default")
     return {
         "$schema": "./config/lab-credentials.schema.json",
-        "version": 2,
+        "version": LAB_CREDENTIALS_VERSION,
         "activeLabId": lab["id"],
         "labs": [lab],
     }
@@ -179,62 +213,85 @@ def migrate_v1_to_v2(raw: dict[str, Any]) -> dict[str, Any]:
         "activeSecuredClusterId": sc["id"],
         "slackNotifier": empty_slack_notifier(),
         "openShiftLightspeed": empty_open_shift_lightspeed(),
+        "registryAuth": empty_registry_auth(),
     }
-    return {
-        "$schema": "./config/lab-credentials.schema.json",
-        "version": 2,
-        "activeLabId": lab_id,
-        "labs": [lab],
-    }
+    return migrate_v2_to_current(
+        {
+            "$schema": "./config/lab-credentials.schema.json",
+            "version": 2,
+            "activeLabId": lab_id,
+            "labs": [lab],
+        }
+    )
+
+
+def _normalize_labs_in_place(doc: dict[str, Any], *, raw_insecure_fallback: Any = None) -> None:
+    """Fill securedClusters / slack / OLS / registryAuth on each lab."""
+    if not doc.get("activeLabId"):
+        doc["activeLabId"] = doc["labs"][0].get("id") or "default"
+    for lab in doc["labs"]:
+        clusters = lab.get("securedClusters")
+        if not isinstance(clusters, list):
+            sc = empty_secured_cluster()
+            lab["securedClusters"] = [sc]
+            lab["activeSecuredClusterId"] = sc["id"]
+        elif not clusters:
+            lab["securedClusters"] = []
+            lab["activeSecuredClusterId"] = ""
+        else:
+            aid = (lab.get("activeSecuredClusterId") or "").strip()
+            ids = {c.get("id") for c in clusters if c.get("id")}
+            if not aid or aid not in ids:
+                central_same = next(
+                    (
+                        c.get("id") or ""
+                        for c in clusters
+                        if c.get("sameAsCentralCluster", True)
+                    ),
+                    "",
+                )
+                lab["activeSecuredClusterId"] = central_same or (
+                    clusters[0].get("id") or ""
+                )
+        if "insecureSkipTlsVerify" not in lab and raw_insecure_fallback is not None:
+            lab["insecureSkipTlsVerify"] = bool(raw_insecure_fallback)
+        cc = lab.setdefault("centralCluster", {})
+        cc["openshift"] = normalize_openshift(cc.get("openshift"))
+        for sc in lab.get("securedClusters") or []:
+            sc["openshift"] = normalize_openshift(sc.get("openshift"))
+        lab["slackNotifier"] = normalize_slack_notifier(lab.get("slackNotifier"))
+        lab["openShiftLightspeed"] = normalize_open_shift_lightspeed(
+            lab.get("openShiftLightspeed")
+        )
+        lab["registryAuth"] = normalize_registry_auth(lab.get("registryAuth"))
+
+
+def migrate_v2_to_current(raw: dict[str, Any]) -> dict[str, Any]:
+    """v2 → current: add registryAuth defaults; bump version."""
+    doc = dict(raw)
+    doc["$schema"] = "./config/lab-credentials.schema.json"
+    doc["version"] = LAB_CREDENTIALS_VERSION
+    if not isinstance(doc.get("labs"), list) or not doc["labs"]:
+        # Do not invent an empty default lab during migration of a broken file.
+        # Callers that need a blank template should call empty_document() explicitly.
+        raise ValueError(
+            "lab-credentials migration: labs must be a non-empty array "
+            f"(version={raw.get('version')!r})"
+        )
+    _normalize_labs_in_place(doc, raw_insecure_fallback=raw.get("insecureSkipTlsVerify"))
+    return doc
 
 
 def normalize_document(raw: dict[str, Any] | None) -> dict[str, Any]:
-    """Return a v2 document; migrate v1 or empty/legacy shapes."""
+    """Return a current-version document; migrate older or empty/legacy shapes."""
     if not raw:
-        return empty_v2_document()
-    if raw.get("version") == 2 and isinstance(raw.get("labs"), list) and raw["labs"]:
-        doc = dict(raw)
-        doc["version"] = 2
-        if not doc.get("activeLabId"):
-            doc["activeLabId"] = doc["labs"][0].get("id") or "default"
-        # Ensure each lab has securedClusters + activeSecuredClusterId.
-        # Empty securedClusters[] is allowed (Central-only labs).
-        for lab in doc["labs"]:
-            clusters = lab.get("securedClusters")
-            if not isinstance(clusters, list):
-                sc = empty_secured_cluster()
-                lab["securedClusters"] = [sc]
-                lab["activeSecuredClusterId"] = sc["id"]
-            elif not clusters:
-                lab["securedClusters"] = []
-                lab["activeSecuredClusterId"] = ""
-            else:
-                aid = (lab.get("activeSecuredClusterId") or "").strip()
-                ids = {c.get("id") for c in clusters if c.get("id")}
-                if not aid or aid not in ids:
-                    # Missing or stale id: prefer Central's cluster, else first row.
-                    central_same = next(
-                        (
-                            c.get("id") or ""
-                            for c in clusters
-                            if c.get("sameAsCentralCluster", True)
-                        ),
-                        "",
-                    )
-                    lab["activeSecuredClusterId"] = central_same or (
-                        clusters[0].get("id") or ""
-                    )
-            if "insecureSkipTlsVerify" not in lab and "insecureSkipTlsVerify" in raw:
-                lab["insecureSkipTlsVerify"] = bool(raw.get("insecureSkipTlsVerify"))
-            cc = lab.setdefault("centralCluster", {})
-            cc["openshift"] = normalize_openshift(cc.get("openshift"))
-            for sc in lab.get("securedClusters") or []:
-                sc["openshift"] = normalize_openshift(sc.get("openshift"))
-            lab["slackNotifier"] = normalize_slack_notifier(lab.get("slackNotifier"))
-            lab["openShiftLightspeed"] = normalize_open_shift_lightspeed(
-                lab.get("openShiftLightspeed")
-            )
-        return doc
+        return empty_document()
+    if (
+        raw.get("version") in (2, LAB_CREDENTIALS_VERSION)
+        and isinstance(raw.get("labs"), list)
+        and raw["labs"]
+    ):
+        return migrate_v2_to_current(raw)
     if "centralCluster" in raw:
         return migrate_v1_to_v2(raw)
     # Legacy {endpoint, token}
@@ -311,6 +368,7 @@ def flatten_active_lab(doc: dict[str, Any]) -> dict[str, Any]:
     sc = active_secured_cluster(lab)
     slack = effective_slack_notifier(lab.get("slackNotifier"))
     ols = effective_open_shift_lightspeed(lab.get("openShiftLightspeed"))
+    registry_auth = normalize_registry_auth(lab.get("registryAuth"))
     return {
         "version": 1,
         "insecureSkipTlsVerify": bool(lab.get("insecureSkipTlsVerify", False)),
@@ -322,6 +380,7 @@ def flatten_active_lab(doc: dict[str, Any]) -> dict[str, Any]:
         },
         "slackNotifier": slack,
         "openShiftLightspeed": ols,
+        "registryAuth": registry_auth,
         # Extras for logging (ignored by old readers)
         "_activeLabId": lab.get("id") or "",
         "_activeLabName": lab.get("name") or "",
