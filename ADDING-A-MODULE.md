@@ -211,7 +211,7 @@ Examples:
 | `["central-api","central-ocp"]` | Central API + Central OCP |
 | `["central-api","central-ocp","secured-cluster"]` | Central API + Central OCP + Secured cluster |
 
-Optional: `planeOrder` - `"secured-cluster-then-central"` (default) or `"central-then-secured-cluster"`. When both Central planes are listed, orchestrator order is `central-ocp` then `central-api`. Omit `planeOrder` unless you need Central before secured-cluster.
+Optional: `planeOrder` - `"secured-cluster-then-central"` (default) or `"central-then-secured-cluster"`. When both Central planes are listed, **run/status** follow `impactPlanes` order (for example `["central-api", "central-ocp"]` runs API before OpenShift apply). **Uninstall** always runs `central-ocp` then `central-api`. Omit `planeOrder` unless you need Central before secured-cluster.
 
 ### Orchestrator call pattern
 

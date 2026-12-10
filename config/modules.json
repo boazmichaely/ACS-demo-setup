@@ -19,6 +19,15 @@
       "uninstallSummary": "Central API: delete the Red Hat Public signature integration."
     },
     {
+      "id": "policy-as-code",
+      "label": "Manage system policies as SecurityPolicy CRs (GitOps-ready)",
+      "dependsOn": [],
+      "statusComplexity": 6,
+      "impactPlanes": ["central-api", "central-ocp"],
+      "runSummary": "Export Central's system policies into custom SecurityPolicy YAML you own, turn the system copies off, and apply the custom policies on the Central cluster.",
+      "uninstallSummary": "Delete the custom SecurityPolicy CRs this module created and turn the system policies back to how they were before install."
+    },
+    {
       "id": "compliance-operator",
       "label": "Compliance Operator (OLM) + Central CIS scan schedule",
       "dependsOn": [],

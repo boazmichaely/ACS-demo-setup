@@ -25,7 +25,8 @@ PLANE_CENTRAL_OCP = "central-ocp"
 VALID_PLANES = frozenset(
     {PLANE_SECURED_CLUSTER, PLANE_CENTRAL_API, PLANE_CENTRAL_OCP}
 )
-CENTRAL_PLANES = (PLANE_CENTRAL_OCP, PLANE_CENTRAL_API)  # ocp before api
+# Default when catalog omits an ordering cue among Central planes.
+CENTRAL_PLANES = (PLANE_CENTRAL_OCP, PLANE_CENTRAL_API)
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,29 @@ def plane_order(row: dict[str, Any]) -> str:
 
 def has_central_plane(planes: list[str]) -> bool:
     return any(p in planes for p in (PLANE_CENTRAL_API, PLANE_CENTRAL_OCP))
+
+
+def central_planes_for_action(planes: list[str], action: str) -> list[str]:
+    """Ordered Central plane ids to invoke for this action.
+
+    **run** / **status**: follow ``impactPlanes`` order (so
+    ``["central-api", "central-ocp"]`` runs API before apply).
+
+    **uninstall**: always ``central-ocp`` then ``central-api`` when both are
+    present (delete cluster CRs before API restore/cleanup).
+    """
+    catalog: list[str] = []
+    for p in planes:
+        if p in (PLANE_CENTRAL_API, PLANE_CENTRAL_OCP) and p not in catalog:
+            catalog.append(p)
+    for p in CENTRAL_PLANES:
+        if p in planes and p not in catalog:
+            catalog.append(p)
+
+    act = (action or "").strip().lower().lstrip("-")
+    if act == "uninstall":
+        return [p for p in CENTRAL_PLANES if p in catalog]
+    return catalog
 
 
 def _sc_name_by_id(sc_id: str, root: Path | None = None) -> str:
@@ -157,10 +181,11 @@ def plan_module_invocations(
     (legacy: no new flags).
 
     ``include_central`` True with empty ``sc_ids`` → Central planes only
-    (``central-ocp`` / ``central-api`` as listed in the catalog).
+    (order from catalog ``impactPlanes`` for run/status; uninstall forces
+    ``central-ocp`` then ``central-api``).
     Non-empty ``sc_ids`` → secured-cluster once per id; Central planes once
     each if ``include_central`` is not False and the catalog lists them.
-    Default order: all secured-cluster, then central-ocp, then central-api
+    Default order: all secured-cluster, then Central planes
     (``planeOrder`` may put Central sides before secured-cluster).
 
     Enforces catalog ``securedClusterPolicy`` for run/uninstall (see
@@ -241,15 +266,13 @@ def plan_module_invocations(
             )
         ]
 
-    _ = action  # reserved if install/uninstall ever diverge on order
     sc_steps = (
         [_secured_cluster_invocation(sid, root) for sid in uniq] if want_sc else []
     )
     central_steps: list[ModuleInvocation] = []
     if want_central:
-        for plane in CENTRAL_PLANES:
-            if plane in planes:
-                central_steps.append(_central_plane_invocation(plane, uniq, root))
+        for plane in central_planes_for_action(planes, action):
+            central_steps.append(_central_plane_invocation(plane, uniq, root))
 
     if plane_order(row) == "central-then-secured-cluster":
         return central_steps + sc_steps

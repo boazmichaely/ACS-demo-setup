@@ -477,6 +477,10 @@ HELP_DOCS: dict[str, tuple[str, Path]] = {
         "Registry credentials (Quay + Registry Service Account)",
         REPO_ROOT / "modules" / "registries" / "registries-auth.md",
     ),
+    "policy-as-code": (
+        "Policy as code (clone recipe + demo guide)",
+        REPO_ROOT / "modules" / "policy-as-code" / "policy-as-code.md",
+    ),
 }
 
 

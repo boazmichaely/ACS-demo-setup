@@ -26,7 +26,8 @@ Options:
   --dry-run       With --run or --uninstall: planned actions only
   --secured-cluster-id ID
                   Repeatable. When set with --module, fan out secured-cluster N
-                  then central-ocp / central-api as listed in the catalog
+                  then Central planes in catalog impactPlanes order for run
+                  (uninstall: central-ocp then central-api).
                   (module must accept --plane / --secured-cluster-id).
                   When omitted: one invoke, no new flags (legacy behavior),
                   unless --include-central alone (Central planes only).

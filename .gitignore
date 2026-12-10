@@ -97,3 +97,8 @@ gui/data/
 
 # Local scratch modules (not shipped)
 modules/test.sh
+
+# policy-as-code module-owned snapshots (regenerated on --run)
+modules/policy-as-code/data/raw-system-policies/
+modules/policy-as-code/data/system-policies/
+modules/policy-as-code/data/extract-manifest.json
