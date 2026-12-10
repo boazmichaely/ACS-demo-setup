@@ -31,7 +31,7 @@ Implements **Clone and Own:**
 3. Applies the CRs on the Central cluster (emulating an Argo CD action)
 
 Talk track and clone recipe:
-https://github.com/boazmichaely/acs-demo-setup/blob/main/modules/policy-as-code/policy-as-code.md
+https://github.com/boazmichaely/ACS-demo-setup/blob/main/modules/policy-as-code/policy-as-code.md
 
 Catalog: \`impactPlanes: ["central-api", "central-ocp"]\` (needs Central OpenShift;
 not for ACS Cloud Service).

@@ -9,7 +9,7 @@ These YAML dirs are **not** a user workspace. Module **`--run`** deletes their c
 
 Full transformation rules and talk track:
 
-https://github.com/boazmichaely/acs-demo-setup/blob/main/modules/policy-as-code/policy-as-code.md
+https://github.com/boazmichaely/ACS-demo-setup/blob/main/modules/policy-as-code/policy-as-code.md
 
 Refresh (as part of install):
 
