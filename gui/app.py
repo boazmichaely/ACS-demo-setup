@@ -57,7 +57,11 @@ class OpenshiftAccessIn(BaseModel):
     adminPassword: str = Field(default="", description="Blank keeps existing password")
     apiToken: str = Field(
         default="",
-        description="Blank keeps existing OpenShift API token; preferred over password when set",
+        description="Blank keeps existing OpenShift API token",
+    )
+    authPreference: str = Field(
+        default="password",
+        description="apiToken | password when both are set (default password)",
     )
 
 

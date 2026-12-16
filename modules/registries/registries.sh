@@ -23,14 +23,17 @@ usage() {
 
 Configure Central image registry integrations needed for vulnerability scanning.
 
-Credentials come from **lab** \`registryAuth\` (Integration Secrets), not from the
-cluster global pull-secret:
+Credentials come from **lab** \`registryAuth\` (Integration Secrets):
 
 - Public Quay.io - \`openshiftPullSecret\` \`auths["quay.io"]\` (console.redhat.com)
 - registry.redhat.io - Registry Service Account username + token
   (access.redhat.com/terms-based-registry)
 - Public Google Artifact Registry \`us-central1-docker.pkg.dev\` (anonymous;
   so ms-demo Online Boutique images can be scanned)
+
+This module configures **Central** only. The same Registry Service Account is
+also applied to the secured cluster global pull-secret by \`compliance-operator\`
+(\`lib/cluster_pull_secret\`) for OLM / OperatorHub - no third credential.
 
 How to generate both secrets:
 [\`modules/registries/registries-auth.md\`](/help?doc=registries-auth)

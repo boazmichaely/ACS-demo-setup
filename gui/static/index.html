@@ -414,12 +414,34 @@
                                 placeholder="oc login --token=… (SSO labs)"
                               />
                             </label>
+                            <fieldset class="demo-auth-pref">
+                              <label class="pf-v6-c-radio">
+                                <input
+                                  class="pf-v6-c-radio__input"
+                                  type="radio"
+                                  name="ocpAuthPreference"
+                                  value="password"
+                                  checked
+                                />
+                                <span class="pf-v6-c-radio__label">Prefer admin password</span>
+                              </label>
+                              <label class="pf-v6-c-radio">
+                                <input
+                                  class="pf-v6-c-radio__input"
+                                  type="radio"
+                                  name="ocpAuthPreference"
+                                  value="apiToken"
+                                />
+                                <span class="pf-v6-c-radio__label">Prefer API token</span>
+                              </label>
+                            </fieldset>
                             <p class="demo-sub__hint">
-                              To fetch your API token: open the OpenShift
-                              Console → your username (top right) →
+                              When both are set, the preferred method is tried
+                              first; the other is used as fallback. Default is
+                              password (SSO tokens expire). To fetch a token:
+                              OpenShift Console → username (top right) →
                               <strong>Copy login command</strong> →
-                              <strong>Display Token</strong> → copy the token
-                              under "Your API token is".
+                              <strong>Display Token</strong>.
                             </p>
                           </div>
                           <div class="demo-sub">

@@ -276,44 +276,97 @@ def oc_show_server(kubeconfig: Path | None = None) -> str:
     return (result.stdout or "").strip()
 
 
+def _ocp_auth_preference(ocp: dict[str, Any]) -> str:
+    """OpenShift authPreference: apiToken | password (default password)."""
+    pref = (ocp.get("authPreference") or "password").strip()
+    if pref not in ("apiToken", "password"):
+        return "password"
+    return pref
+
+
 def _login_to_lab(creds: dict[str, Any], kubeconfig: Path, api: str) -> None:
+    """Log in from lab OpenShift fields into a derived kubeconfig.
+
+    Honors openshift.authPreference when both token and password are set
+    (default: password). Falls back to the other method if the preferred
+    login fails or whoami is still bad afterward.
+    """
     ocp = _openshift_block(creds)
     token = (ocp.get("apiToken") or "").strip()
     user = (ocp.get("adminUsername") or "").strip()
     password = (ocp.get("adminPassword") or "").strip()
+    pref = _ocp_auth_preference(ocp)
 
-    kubeconfig.parent.mkdir(parents=True, exist_ok=True)
-    if token:
-        login_args = [
-            "login",
-            api,
-            f"--token={token}",
-            "--insecure-skip-tls-verify=true",
-        ]
-    else:
+    has_token = bool(token)
+    has_password = bool(user and password)
+    if not has_token and not has_password:
         missing: list[str] = []
         if not user:
             missing.append("adminUsername")
         if not password:
             missing.append("adminPassword")
-        if missing:
-            raise RuntimeError(
-                "OpenShift credentials incomplete in lab-credentials.json for active lab "
-                f"(missing: {', '.join(missing)}; or set apiToken for SSO labs). "
-                f"Target API would be {api}."
-            )
-        login_args = [
-            "login",
-            api,
-            f"--username={user}",
-            f"--password={password}",
-            "--insecure-skip-tls-verify=true",
-        ]
+        if not token:
+            missing.append("apiToken")
+        raise RuntimeError(
+            "OpenShift credentials incomplete in lab-credentials.json for active lab "
+            f"(need admin user/password and/or apiToken; missing: {', '.join(missing)}). "
+            f"Target API would be {api}."
+        )
 
-    login = _run_oc(login_args, kubeconfig=kubeconfig, timeout=90)
-    if login.returncode != 0:
-        detail = (login.stderr or login.stdout or "").strip() or f"exit {login.returncode}"
-        raise RuntimeError(f"oc login to {api} (kubeconfig={kubeconfig}) failed: {detail}")
+    if has_token and has_password:
+        methods = (
+            ("apiToken", "password")
+            if pref == "apiToken"
+            else ("password", "apiToken")
+        )
+    elif has_token:
+        methods = ("apiToken",)
+    else:
+        methods = ("password",)
+
+    kubeconfig.parent.mkdir(parents=True, exist_ok=True)
+    errors: list[str] = []
+    for method in methods:
+        if method == "apiToken":
+            login_args = [
+                "login",
+                api,
+                f"--token={token}",
+                "--insecure-skip-tls-verify=true",
+            ]
+            label = "apiToken"
+        else:
+            login_args = [
+                "login",
+                api,
+                f"--username={user}",
+                f"--password={password}",
+                "--insecure-skip-tls-verify=true",
+            ]
+            label = "admin password"
+
+        login = _run_oc(login_args, kubeconfig=kubeconfig, timeout=90)
+        if login.returncode != 0:
+            detail = (
+                (login.stderr or login.stdout or "").strip()
+                or f"exit {login.returncode}"
+            )
+            errors.append(f"{label}: {detail}")
+            continue
+        if not oc_whoami_ok(kubeconfig):
+            errors.append(f"{label}: login appeared to succeed but oc whoami failed")
+            continue
+        if len(methods) > 1 and method != methods[0]:
+            print(
+                f"openshift: preferred login failed; succeeded with {label}",
+                flush=True,
+            )
+        return
+
+    raise RuntimeError(
+        f"oc login to {api} (kubeconfig={kubeconfig}) failed: "
+        + " | ".join(errors)
+    )
 
 
 def ensure_oc(

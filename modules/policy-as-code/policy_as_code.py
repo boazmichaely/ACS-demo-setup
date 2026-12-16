@@ -7,7 +7,6 @@ import argparse
 import datetime as dt
 import io
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -632,59 +631,8 @@ def _restore_system_policies(
 
 
 def _ensure_central_oc() -> Path:
-    """Login to Central's OpenShift; fall back to password if apiToken is stale."""
-    try:
-        return ensure_oc(secured_cluster_id=CENTRAL_ONLY_SC_ID)
-    except RuntimeError as exc:
-        msg = str(exc).lower()
-        if "token" not in msg and "login" not in msg:
-            raise
-        from lib.lab_doc import active_lab, empty_secured_cluster
-        from lib.openshift import (
-            _flat_creds_for_sc,
-            _openshift_block,
-            _run_oc,
-            expected_api_url,
-            kubeconfig_path_for_secured_cluster,
-            oc_whoami_ok,
-        )
-
-        v2 = C.load_lab_document()
-        lab = active_lab(v2)
-        lab_id = str(lab.get("id") or "").strip()
-        sc = empty_secured_cluster(
-            sc_id=CENTRAL_ONLY_SC_ID, name="central", same_as_central=True
-        )
-        doc = _flat_creds_for_sc(lab, sc)
-        ocp = _openshift_block(doc)
-        user = (ocp.get("adminUsername") or "").strip()
-        password = (ocp.get("adminPassword") or "").strip()
-        if not user or not password:
-            raise
-        api = expected_api_url(doc)
-        kc = kubeconfig_path_for_secured_cluster(lab_id, CENTRAL_ONLY_SC_ID)
-        print(
-            f"{MODULE_ID}: oc apiToken login failed; retrying with admin password",
-            file=sys.stderr,
-        )
-        login = _run_oc(
-            [
-                "login",
-                api,
-                f"--username={user}",
-                f"--password={password}",
-                "--insecure-skip-tls-verify=true",
-            ],
-            kubeconfig=kc,
-            timeout=90,
-        )
-        if login.returncode != 0 or not oc_whoami_ok(kc):
-            detail = (login.stderr or login.stdout or "").strip()
-            raise RuntimeError(
-                f"oc password login to {api} failed: {detail or exc}"
-            ) from exc
-        os.environ["KUBECONFIG"] = str(kc)
-        return kc
+    """Login to Central's OpenShift via shared lab-credentials login."""
+    return ensure_oc(secured_cluster_id=CENTRAL_ONLY_SC_ID)
 
 
 def _run_oc(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:

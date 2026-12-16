@@ -31,17 +31,23 @@ def empty_openshift() -> dict[str, str]:
         "adminUsername": "",
         "adminPassword": "",
         "apiToken": "",
+        # Default prefer password (SSO tokens expire; kubeadmin password is stable in labs).
+        "authPreference": "password",
     }
 
 
 def normalize_openshift(raw: dict[str, Any] | None) -> dict[str, str]:
-    """Ensure OpenShift access block has all known keys (including optional apiToken)."""
+    """Ensure OpenShift access block has all known keys (including authPreference)."""
     src = raw or {}
+    pref = (src.get("authPreference") or "password").strip()
+    if pref not in ("apiToken", "password"):
+        pref = "password"
     return {
         "consoleUrl": (src.get("consoleUrl") or "").strip(),
         "adminUsername": (src.get("adminUsername") or "").strip(),
         "adminPassword": src.get("adminPassword") or "",
         "apiToken": src.get("apiToken") or "",
+        "authPreference": pref,
     }
 
 

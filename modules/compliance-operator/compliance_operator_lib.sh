@@ -477,6 +477,20 @@ if cands:
 '
 }
 
+co_ensure_cluster_registry_auth() {
+  # Merge lab Registry Service Account into openshift-config/pull-secret so OLM
+  # can pull registry.redhat.io bundles. Uses Integration Secrets RSA only.
+  local py sc_id="${1:-${CO_SC_IDS[0]:-}}"
+  py="$(co_python)"
+  echo "Ensure cluster registry.redhat.io auth from lab Registry Service Account"
+  if [[ -n "$sc_id" ]]; then
+    (cd "${COMPLIANCE_MODULE_ROOT}" && "$py" -m lib.cluster_pull_secret ensure \
+      --secured-cluster-id "$sc_id")
+  else
+    (cd "${COMPLIANCE_MODULE_ROOT}" && "$py" -m lib.cluster_pull_secret ensure)
+  fi
+}
+
 compliance_operator_plan() {
   local ns sub channel
   ns="$(co_namespace)"
@@ -484,6 +498,7 @@ compliance_operator_plan() {
   channel="$(co_channel)"
   cat <<EOF
 Planned changes (phase 1 — OLM install):
+  - Ensure openshift-config/pull-secret can pull registry.redhat.io (lab RSA)
   - Create namespace ${ns}
   - Apply OperatorGroup compliance-operator in ${ns}
   - Apply Subscription ${sub} (compliance-operator, channel ${channel})
@@ -690,6 +705,11 @@ compliance_operator_run_olm_one() {
     compliance_operator_plan
     return 0
   fi
+
+  # OLM bundle unpack pulls from registry.redhat.io via the cluster global
+  # pull-secret. Apply lab RSA before Subscription so install does not sit on
+  # unauthorized ImagePullBackOff for ~10 minutes.
+  co_ensure_cluster_registry_auth || return 1
 
   if co_csv_succeeded_name "$(co_namespace)" >/dev/null 2>&1 \
     && [[ -n "$(co_main_deployment "$(co_namespace)" 2>/dev/null || true)" ]]; then

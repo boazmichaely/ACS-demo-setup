@@ -60,7 +60,7 @@ Schema **version 2**: `activeLabId` + `labs[]`. Each lab has Central cluster cre
 |------|--------|--------|
 | **Document** | `activeLabId`, `labs[]` | Switch active lab in the GUI strip; disk log records `lab-switch` / `page-load` with a short lab blurb |
 | **Per lab** | `id`, `name`, `insecureSkipTlsVerify` | TLS skip is per lab; env `ACS_INSECURE_SKIP_TLS_VERIFY` overrides |
-| **Central cluster → OpenShift** | console URL, admin username, admin password, optional `apiToken` | If `apiToken` is set, modules use `oc login --token=` (SSO labs). Else username/password. |
+| **Central cluster → OpenShift** | console URL, admin username, admin password, optional `apiToken`, `authPreference` | `authPreference`: `password` (default) or `apiToken` when both are set; the other method is used as fallback if login fails. Same field on each secured-cluster OpenShift block. |
 | **Central cluster → RHACS Central** | console URL, API token, admin username, admin password, `authPreference` | `authPreference`: `apiToken` or `password` when both are set |
 | **Secured clusters** | `id`, `name`, `sameAsCentralCluster`, OpenShift block | Default `sameAsCentralCluster: true` (credentials shortcut only; the SC is still a normal target). **`activeSecuredClusterId`** quietly soft-defaults which SC is pre-selected for `secured-cluster` impact (same-as-Central, else first). Catalog `impactPlanes` (GUI Type: `central-api` / `central-ocp` / `secured-cluster`) + orchestrator fan-out (default: all secured-cluster, then Central planes in catalog order for run/status; uninstall forces central-ocp then central-api; optional `planeOrder`) own multi-SC runs; modules must not loop SCs. Catalog **`securedClusterPolicy`**: `single` (refuse multi-SC / refuse install when footprint is on another SC), `multi-warn` (allow; GUI warns if already elsewhere), `multi` (normal multi-SC). Soft-default is not this policy. `central-api` modules may adjust Central membership when the selection changes (not enforced). Empty `securedClusters` → Central OpenShift for `oc` helpers. Modules with `central-ocp` are not ACSCS-safe |
 
@@ -232,7 +232,7 @@ Demo notes: [`modules/signature-integration/signature-integration-demo.md`](modu
 
 **Status must verify:** For the selection (or soft-default SC), Compliance Operator healthy; Central schedule membership reflects the selection (merged installs).
 
-**Run must do:** `secured-cluster` plane: OLM install/verify in `openshift-compliance` on one SC. `central-api` plane: merge selected ACS cluster ids into the shared schedule.
+**Run must do:** `secured-cluster` plane: ensure lab Registry Service Account is in the SC global pull-secret for `registry.redhat.io`, then OLM install/verify in `openshift-compliance` on one SC. `central-api` plane: merge selected ACS cluster ids into the shared schedule.
 
 **Uninstall must do:** OpenShift: OLM uninstall on the selected SC. Central: drop selected ids from the schedule (delete schedule if empty).
 

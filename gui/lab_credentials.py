@@ -196,6 +196,13 @@ def _merge_secret(incoming: str, existing: str) -> str:
 
 
 def _merge_openshift(incoming: dict[str, Any], existing: dict[str, Any]) -> dict[str, str]:
+    pref = (
+        incoming.get("authPreference")
+        or existing.get("authPreference")
+        or "password"
+    )
+    if pref not in ("apiToken", "password"):
+        pref = "password"
     return {
         "consoleUrl": (incoming.get("consoleUrl") or existing.get("consoleUrl") or "").strip(),
         "adminUsername": (
@@ -209,6 +216,7 @@ def _merge_openshift(incoming: dict[str, Any], existing: dict[str, Any]) -> dict
             incoming.get("apiToken") or "",
             existing.get("apiToken") or "",
         ),
+        "authPreference": pref,
     }
 
 
@@ -427,6 +435,7 @@ def for_api_response(repo_root: Path) -> dict[str, Any]:
                         "adminUsername": ocp.get("adminUsername") or "",
                         "adminPassword": ocp.get("adminPassword") or "",
                         "apiToken": ocp.get("apiToken") or "",
+                        "authPreference": ocp.get("authPreference") or "password",
                     },
                 }
             )
@@ -452,6 +461,7 @@ def for_api_response(repo_root: Path) -> dict[str, Any]:
                         "adminUsername": c_ocp.get("adminUsername") or "",
                         "adminPassword": c_ocp.get("adminPassword") or "",
                         "apiToken": c_ocp.get("apiToken") or "",
+                        "authPreference": c_ocp.get("authPreference") or "password",
                     },
                     "central": {
                         "consoleUrl": c_central.get("consoleUrl") or "",

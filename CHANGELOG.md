@@ -7,6 +7,26 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-16
+
+### Added
+
+- **`policy-as-code` (Clone and Own):** new module that exports Central system policies to `SecurityPolicy` CRs, disables the originals via Central API, and applies the CRs on Central OpenShift so demos own policy-as-code without editing defaults in place. Includes talk-track Markdown, status/uninstall restore, ownership labels, and orchestrator ordering so `central-api` runs before `central-ocp` apply.
+- OpenShift lab credentials **`authPreference`** (`password` default, or `apiToken`), with GUI radios parallel to Central auth preference (schema example + lab_doc defaults).
+- **`lib/cluster_pull_secret.py`:** merges the existing lab **Registry Service Account** (Integration Secrets) into the secured cluster `openshift-config/pull-secret` for `registry.redhat.io` and `registry.connect.redhat.com`, waits for Machine Config to embed the credential, and verifies a live registry pull. No third lab secret.
+- `compliance-operator` secured-cluster `--run` calls that helper before creating the OLM Subscription.
+
+### Changed
+
+- Shared `lib/openshift.py` login is the single path for OpenShift auth preference and fallback; `policy-as-code` no longer carries a one-off password retry.
+- `registries-auth` help / `registries` usage: same two Integration Secrets; RSA is also what OLM uses after `cluster_pull_secret` / `compliance-operator` apply it to the cluster.
+- Orchestrator honors `impactPlanes` order for modules that need API work before OpenShift apply (needed by `policy-as-code`).
+
+### Fixed
+
+- `oc login` falls back to the other OpenShift method when the preferred login fails (stale SSO / apiToken no longer blocks modules that still have an admin password).
+- `compliance-operator` no longer burns the full CSV wait when the cluster cannot authenticate to `registry.redhat.io` (stale `|uhc-pool-…` global pull-secret). Lab RSA is applied and verified first; live lab install reached `compliance-operator.v1.10.2` Succeeded after the fix.
+
 ## [0.1.5] - 2026-12-04
 
 ### Added
@@ -97,7 +117,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Installed version in the Help menu and soft update nudge when a newer GitHub Release exists.
 - Release workflow (`v*` tags → GitHub Release from this changelog).
 
-[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.6
 [0.1.5]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.5
 [0.1.4]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.4
 [0.1.3]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.3

@@ -75,7 +75,13 @@ function newId() {
 }
 
 function emptyOpenshift() {
-  return { consoleUrl: "", adminUsername: "", adminPassword: "", apiToken: "" };
+  return {
+    consoleUrl: "",
+    adminUsername: "",
+    adminPassword: "",
+    apiToken: "",
+    authPreference: "password",
+  };
 }
 
 function emptySecuredCluster(name = "production") {
@@ -2438,6 +2444,18 @@ function authPrefValue() {
   return selected?.value === "password" ? "password" : "apiToken";
 }
 
+function ocpAuthPrefValue() {
+  const selected = document.querySelector('input[name="ocpAuthPreference"]:checked');
+  return selected?.value === "apiToken" ? "apiToken" : "password";
+}
+
+function setOcpAuthPref(value) {
+  const radio = document.querySelector(
+    `input[name="ocpAuthPreference"][value="${value === "apiToken" ? "apiToken" : "password"}"]`
+  );
+  if (radio) radio.checked = true;
+}
+
 function setAuthPref(value) {
   const radio = document.querySelector(
     `input[name="authPreference"][value="${value === "password" ? "password" : "apiToken"}"]`
@@ -2695,6 +2713,10 @@ function readSecuredClustersFromDom() {
         adminUsername: row.querySelector(".js-sc-user")?.value || "",
         adminPassword: row.querySelector(".js-sc-password")?.value || "",
         apiToken: row.querySelector(".js-sc-token")?.value || "",
+        authPreference:
+          row.querySelector(".js-sc-auth-pref:checked")?.value === "apiToken"
+            ? "apiToken"
+            : "password",
       },
     };
   });
@@ -2820,7 +2842,17 @@ function scRemoteBodyHtml(sc, ocp) {
     <label class="demo-field">
       <span>API token</span>
       <input class="pf-v6-c-form-control js-sc-token" type="text" value="${escapeHtml(ocp.apiToken || "")}" spellcheck="false" autocomplete="off" placeholder="oc login --token=… (SSO labs)" />
-    </label>`;
+    </label>
+    <fieldset class="demo-auth-pref">
+      <label class="pf-v6-c-radio">
+        <input class="pf-v6-c-radio__input js-sc-auth-pref" type="radio" name="scOcpAuth-${escapeHtml(sc.id || "new")}" value="password" ${(ocp.authPreference || "password") !== "apiToken" ? "checked" : ""} />
+        <span class="pf-v6-c-radio__label">Prefer admin password</span>
+      </label>
+      <label class="pf-v6-c-radio">
+        <input class="pf-v6-c-radio__input js-sc-auth-pref" type="radio" name="scOcpAuth-${escapeHtml(sc.id || "new")}" value="apiToken" ${ocp.authPreference === "apiToken" ? "checked" : ""} />
+        <span class="pf-v6-c-radio__label">Prefer API token</span>
+      </label>
+    </fieldset>`;
 }
 
 function scSameBodyHtml() {
@@ -2828,7 +2860,7 @@ function scSameBodyHtml() {
       <input class="pf-v6-c-check__input js-sc-same" type="checkbox" checked />
       <span class="pf-v6-c-check__label">Same as Central</span>
     </label>
-    <p class="demo-sc-hint" style="margin:0">Uses Central OpenShift console / user / password / API token.</p>`;
+    <p class="demo-sc-hint" style="margin:0">Uses Central OpenShift console / user / password / API token / auth preference.</p>`;
 }
 
 function renderSecuredClusters(lab) {
@@ -2926,9 +2958,15 @@ function applyScSameToggle(row) {
     adminUsername: row.querySelector(".js-sc-user")?.value || "",
     adminPassword: row.querySelector(".js-sc-password")?.value || "",
     apiToken: row.querySelector(".js-sc-token")?.value || "",
+    authPreference:
+      row.querySelector(".js-sc-auth-pref:checked")?.value === "apiToken"
+        ? "apiToken"
+        : "password",
   };
 
-  body.innerHTML = same ? scSameBodyHtml() : scRemoteBodyHtml({ name }, ocp);
+  body.innerHTML = same
+    ? scSameBodyHtml()
+    : scRemoteBodyHtml({ id: row.dataset.scId || "new", name }, ocp);
 
   row.open = true;
   wireScRowBodyControls(row);
@@ -3066,6 +3104,7 @@ function fillEditingLabForm() {
   fields.centralOcpUser.value = ocp.adminUsername || "";
   fields.centralOcpPassword.value = ocp.adminPassword || "";
   if (fields.centralOcpApiToken) fields.centralOcpApiToken.value = ocp.apiToken || "";
+  setOcpAuthPref(ocp.authPreference || "password");
 
   fields.centralConsole.value = central.consoleUrl || "";
   fields.centralApiToken.value = central.apiToken || "";
@@ -3152,6 +3191,7 @@ function buildCredentialsPayload() {
         adminUsername: fields.centralOcpUser.value,
         adminPassword: fields.centralOcpPassword.value,
         apiToken: fields.centralOcpApiToken?.value || "",
+        authPreference: ocpAuthPrefValue(),
       },
       central: {
         consoleUrl: fields.centralConsole.value,
@@ -3606,6 +3646,7 @@ function refreshFoldMetasFromForm() {
       adminUsername: fields.centralOcpUser?.value || "",
       adminPassword: fields.centralOcpPassword?.value || "",
       apiToken: fields.centralOcpApiToken?.value || "",
+      authPreference: ocpAuthPrefValue(),
     },
     central: {
       consoleUrl: fields.centralConsole?.value || "",
