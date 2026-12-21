@@ -28,7 +28,7 @@ Implementation target: **PatternFly v6** + **Project Felt** (`pf-v6-theme-felt`)
 |----|-------------|
 | G-LAY-1 | **Wide main column:** `max-width: min(1600px, 98vw)`, centered. |
 | G-LAY-2 | Structure: `pf-v6-c-page pf-m-no-sidebar` → **`pf-v6-c-masthead`** → main → demo pad (stacked sections). |
-| G-LAY-3 | Vertical order: **Lab credentials** → **Modules** card → **Status** card → **Log** drawer (in-flow bottom; opening shrinks main, does not overlay). Active lab lives in the **masthead**, not a separate strip. |
+| G-LAY-3 | Vertical order: **Lab credentials** → **Active lab** strip → **Modules** card → **Status** card → **Log** drawer (in-flow bottom; opening shrinks main, does not overlay). Active lab is **not** in the masthead. |
 | G-LAY-4 | Section titles use `pf-v6-c-card__title-text`. Prefer `pf-m-compact` cards. |
 | G-LAY-5 | **Do not merge** Modules and Status into one card. Modules = select/run; Status = expandable detail. |
 
@@ -37,7 +37,7 @@ Implementation target: **PatternFly v6** + **Project Felt** (`pf-v6-theme-felt`)
 | Control | Behavior |
 |---------|----------|
 | Brand | Logo + ACS demo setup |
-| Active lab | `<select>` changes **active lab only** (modules). Same rules as former lab strip (G-CRED-7). |
+| Active lab | Lives in the strip above Modules (not masthead). `<select>` changes **active lab only** (modules). See G-CRED-7. |
 | oc chip | Visual OK / PROBLEM for active lab OpenShift (may be stub until wired to `--oc-status`). |
 | Theme | Light / Dark / System toggle group |
 
@@ -55,9 +55,9 @@ Collapsible **"Lab credentials"** panel (**collapsed by default**). Schema **v3*
 | G-CRED-4 | **Save** + inline feedback (`aria-live="polite"`). |
 | G-CRED-5 | Blank password or API token on save **keeps** the existing value. |
 | G-CRED-6 | **Skip TLS** maps to per-lab `insecureSkipTlsVerify`. |
-| G-CRED-7 | **Active lab** only via masthead select. Does **not** change the credentials form. Disk-log `lab-switch`. |
-| G-CRED-8 | Compact toolbar: **Edit** select, **Name**, **Add** / **Use as active** / **Delete**, **Skip TLS**. Delete confirms; disabled for active lab or sole lab. |
-| G-CRED-9 | When Edit lab ≠ Active lab, show a clear **mismatch** hint. |
+| G-CRED-7 | **Active lab** only via the strip above Modules (`<select>` + Central host hint). Does **not** change the credentials form. Do **not** repeat the lab name beside the select, and do **not** append `(active)` inside that select (selection is the status). Disk-log `lab-switch`. |
+| G-CRED-8 | Credentials catalog: lab select, **Add** / **Delete**. No **Use as active** and no **Active** badge beside the Labs select (Active lives only in the strip). Lab select may mark the modules lab with `(active)`. Lab head: **Edit** XOR **Cancel/Save** in the same slot. That head pins under the masthead while the lab detail is still on screen (view or edit); it unpins once you scroll past lab credentials. Central fold open by default. Delete confirms; disabled for active lab or sole lab. |
+| G-CRED-9 | When credentials lab ≠ Active lab, show a quiet hint (not an error alert). |
 | G-CRED-10 | **Secrets are not masked** (`type="text"`). **Copy icons** on credential inputs (and file path). |
 
 Central fold collapsed by default; Secured clusters open by default. SC rows are OpenShift logins under this Central - not module targets.
@@ -134,8 +134,8 @@ Central fold collapsed by default; Secured clusters open by default. SC rows are
 Milestone: **shell port** + not-installed module rules.
 
 - [x] PatternFly v6 + Felt; theme toggle
-- [x] Masthead with Active lab (+ oc chip stub OK)
-- [x] Credentials collapsible; Active ≠ Edit preserved
+- [x] Masthead brand/theme/help; Active lab strip above Modules
+- [x] Credentials collapsible; Active ≠ credentials lab preserved
 - [x] Modules + Status as separate cards; Log drawer
 - [x] No tall pill-radius panels
 - [x] Functional APIs still work (REQUIREMENTS.md §7)

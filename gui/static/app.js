@@ -15,11 +15,14 @@ const credFilePath = document.getElementById("credFilePath");
 const credSaveFeedback = document.getElementById("credSaveFeedback");
 const activeLabSelect = document.getElementById("activeLabSelect");
 const editLabSelect = document.getElementById("editLabSelect");
-const labStripName = document.getElementById("labStripName"); // optional / absent in shell
+const labStripName = document.getElementById("labStripName");
 const labStripHint = document.getElementById("labStripHint");
 const securedClusterList = document.getElementById("securedClusterList");
-const btnMakeActive = document.getElementById("btnMakeActive");
 const btnDeleteLab = document.getElementById("btnDeleteLab");
+const credDetail = document.getElementById("credDetail");
+const credDetailHead = document.getElementById("credDetailHead");
+const credHeadSentinel = document.getElementById("credHeadSentinel");
+const credHeadPinPlaceholder = document.getElementById("credHeadPinPlaceholder");
 
 let registryModules = [];
 let lastStatusModules = [];
@@ -379,7 +382,6 @@ function setBusy(on) {
     "btnCredCancel",
     "btnAddLab",
     "btnDeleteLab",
-    "btnMakeActive",
     "btnAddSecuredCluster",
     "btnRun",
     "btnUninstall",
@@ -2744,12 +2746,10 @@ function preferredOpenshiftForLab(lab) {
 function updateCredPanelChrome() {
   const mismatch = document.getElementById("credDualMismatch");
   const mismatchText = document.getElementById("credDualMismatchText");
-  const badge = document.getElementById("labActiveBadge");
   const detailLabel = document.getElementById("credDetailLabLabel");
   const lab = editingLab();
   const active = activeLab();
   const same = Boolean(editingLabId) && editingLabId === credDoc.activeLabId;
-  if (badge) badge.hidden = !(lab && same);
   if (detailLabel) {
     detailLabel.textContent = lab?.name || lab?.id || "—";
   }
@@ -2759,7 +2759,7 @@ function updateCredPanelChrome() {
     if (mismatchText) {
       const viewing = lab.name || lab.id;
       const using = active.name || active.id;
-      mismatchText.textContent = `Viewing “${viewing}”. Modules still use active lab “${using}”.`;
+      mismatchText.innerHTML = `Editing credentials for “${escapeHtml(viewing)}”. Modules use active lab “<strong>${escapeHtml(using)}</strong>”.`;
     }
   } else {
     mismatch.hidden = true;
@@ -2863,8 +2863,13 @@ function scRemoteBodyHtml(sc, ocp) {
     </fieldset>`;
 }
 
-function scSameBodyHtml() {
-  return `<label class="pf-v6-c-check">
+function scSameBodyHtml(sc) {
+  const name = (sc && sc.name) || "";
+  return `<label class="demo-field">
+      <span>Name</span>
+      <input class="pf-v6-c-form-control js-sc-name" type="text" value="${escapeHtml(name)}" spellcheck="false" />
+    </label>
+    <label class="pf-v6-c-check">
       <input class="pf-v6-c-check__input js-sc-same" type="checkbox" checked />
       <span class="pf-v6-c-check__label">Same as Central</span>
     </label>
@@ -2890,7 +2895,7 @@ function renderSecuredClusters(lab) {
       const ocp = sc.openshift || emptyOpenshift();
       const badgeClass = same ? "pf-m-blue" : "pf-m-grey";
       const badgeText = same ? "Same as Central" : "Remote OCP";
-      const body = same ? scSameBodyHtml() : scRemoteBodyHtml(sc, ocp);
+      const body = same ? scSameBodyHtml(sc) : scRemoteBodyHtml(sc, ocp);
       return `<details class="demo-sc-row" data-sc-id="${escapeHtml(sc.id)}">
         <summary class="demo-sc-row__summary">
           <span class="demo-sc-row__name js-sc-title">${escapeHtml(sc.name || "secured")}</span>
@@ -2973,7 +2978,7 @@ function applyScSameToggle(row) {
   };
 
   body.innerHTML = same
-    ? scSameBodyHtml()
+    ? scSameBodyHtml({ name })
     : scRemoteBodyHtml({ id: row.dataset.scId || "new", name }, ocp);
 
   row.open = true;
@@ -3038,21 +3043,15 @@ function summaryFromLab(lab) {
 function updateLabStrip(summary) {
   const lab = activeLab();
   const meta = summary || summaryFromLab(lab);
-  const name = meta?.name || lab?.name || lab?.id || "—";
-  if (labStripName) labStripName.textContent = name;
+  // Name lives in the Active lab <select>; keep the strip hint as Central context only.
+  if (labStripName) {
+    labStripName.textContent = "";
+    labStripName.hidden = true;
+  }
   if (labStripHint) {
     const host = meta?.centralHost || "";
     labStripHint.textContent = host ? `Central · ${host}` : "";
   }
-  updateCredPanelChrome();
-}
-
-function syncMakeActiveButton() {
-  if (!btnMakeActive) return;
-  const same = Boolean(editingLabId) && editingLabId === credDoc.activeLabId;
-  const catalogLocked = busy || labUiBusy || credEditMode;
-  btnMakeActive.disabled = catalogLocked || same || !editingLabId;
-  btnMakeActive.textContent = same ? "Already active" : "Use as active";
   updateCredPanelChrome();
 }
 
@@ -3075,7 +3074,15 @@ function syncDeleteLabButton() {
 
 function fillLabSelects() {
   const labs = credDoc.labs || [];
-  const options = labs
+  // Active-lab control: plain names (selection itself is the active status).
+  // Credentials catalog: mark which lab modules currently use.
+  const activeOptions = labs
+    .map((lab) => {
+      const label = lab.name || lab.id;
+      return `<option value="${escapeHtml(lab.id)}">${escapeHtml(label)}</option>`;
+    })
+    .join("");
+  const editOptions = labs
     .map((lab) => {
       const label = lab.name || lab.id;
       const activeMark = lab.id === credDoc.activeLabId ? " (active)" : "";
@@ -3084,11 +3091,11 @@ function fillLabSelects() {
     .join("");
 
   if (activeLabSelect) {
-    activeLabSelect.innerHTML = options;
+    activeLabSelect.innerHTML = activeOptions;
     activeLabSelect.value = credDoc.activeLabId || labs[0]?.id || "";
   }
   if (editLabSelect) {
-    editLabSelect.innerHTML = options;
+    editLabSelect.innerHTML = editOptions;
     editLabSelect.value = editingLabId || credDoc.activeLabId || labs[0]?.id || "";
   }
   syncCredChrome();
@@ -3136,7 +3143,7 @@ function fillEditingLabForm() {
   }
 
   const centralFold = document.getElementById("centralFold");
-  if (centralFold) centralFold.open = false;
+  if (centralFold) centralFold.open = true;
   const slackFold = document.getElementById("slackFold");
   if (slackFold) slackFold.open = false;
   const pullFold = document.getElementById("openshiftPullSecretFold");
@@ -3420,7 +3427,73 @@ function isEditingLabDirty() {
 
 function setCredEditMode(on) {
   credEditMode = Boolean(on);
+  document.body.classList.toggle("demo-cred-editing", credEditMode);
   syncCredChrome();
+  syncCredHeadPin();
+}
+
+function mastheadOffsetPx() {
+  const masthead = document.getElementById("page-masthead");
+  return masthead ? Math.ceil(masthead.getBoundingClientRect().height) : 56;
+}
+
+function clearCredHeadPinGeometry() {
+  document.documentElement.style.removeProperty("--demo-cred-pin-left");
+  document.documentElement.style.removeProperty("--demo-cred-pin-width");
+}
+
+function syncCredHeadPin() {
+  if (!credDetailHead || !credHeadSentinel || !credHeadPinPlaceholder) return;
+  const mastH = mastheadOffsetPx();
+  document.documentElement.style.setProperty("--demo-cred-pin-top", `${mastH}px`);
+
+  const credPanel = document.getElementById("credPanel");
+  if (credPanel && !credPanel.open) {
+    credDetailHead.classList.remove("is-pinned");
+    credHeadPinPlaceholder.hidden = true;
+    credHeadPinPlaceholder.style.height = "";
+    clearCredHeadPinGeometry();
+    return;
+  }
+
+  // Pin only while lab credentials are in play: head has left under the masthead,
+  // but the bottom of the lab detail is still below the sticky bar.
+  const rangeEl = document.getElementById("credDetail");
+  const sentTop = credHeadSentinel.getBoundingClientRect().top;
+  const rangeBottom = rangeEl
+    ? rangeEl.getBoundingClientRect().bottom
+    : Number.POSITIVE_INFINITY;
+  const measureEl = credDetailHead.classList.contains("is-pinned")
+    ? credHeadPinPlaceholder
+    : credDetailHead;
+  const rect = measureEl.getBoundingClientRect();
+  const h =
+    Math.ceil(
+      credDetailHead.classList.contains("is-pinned")
+        ? credHeadPinPlaceholder.getBoundingClientRect().height ||
+            credDetailHead.getBoundingClientRect().height
+        : rect.height
+    ) || 48;
+  const shouldPin = sentTop < mastH && rangeBottom > mastH + h;
+  if (shouldPin) {
+    // Measure the in-flow box (placeholder if already pinned) so buttons keep X position.
+    document.documentElement.style.setProperty(
+      "--demo-cred-pin-left",
+      `${Math.round(rect.left)}px`
+    );
+    document.documentElement.style.setProperty(
+      "--demo-cred-pin-width",
+      `${Math.round(rect.width)}px`
+    );
+    credHeadPinPlaceholder.style.height = `${h}px`;
+    credHeadPinPlaceholder.hidden = false;
+    credDetailHead.classList.add("is-pinned");
+  } else {
+    credDetailHead.classList.remove("is-pinned");
+    credHeadPinPlaceholder.hidden = true;
+    credHeadPinPlaceholder.style.height = "";
+    clearCredHeadPinGeometry();
+  }
 }
 
 function syncCredChrome() {
@@ -3432,8 +3505,13 @@ function syncCredChrome() {
   const btnAddSc = document.getElementById("btnAddSecuredCluster");
   const dirty = isEditingLabDirty();
   const catalogLocked = busy || labUiBusy || credEditMode;
+  const fieldLock = !credEditMode || busy || labUiBusy;
 
   if (form) form.classList.toggle("is-readonly", !credEditMode);
+  if (credDetail) credDetail.classList.toggle("is-editing", credEditMode);
+  if (credDetailHead) credDetailHead.classList.toggle("is-editing", credEditMode);
+
+  // Same slot forever: Edit XOR Cancel/Save.
   if (btnEdit) {
     btnEdit.hidden = credEditMode;
     btnEdit.disabled = busy || labUiBusy;
@@ -3442,16 +3520,11 @@ function syncCredChrome() {
     btnSave.hidden = !credEditMode;
     btnSave.disabled = busy || labUiBusy || !dirty;
   }
-  const btnIntegrationsSave = document.getElementById("btnIntegrationsSave");
-  if (btnIntegrationsSave) {
-    // Same gating as top Save; separate control for Integration Secrets.
-    btnIntegrationsSave.hidden = !credEditMode;
-    btnIntegrationsSave.disabled = busy || labUiBusy || !dirty;
-  }
   if (btnCancel) {
     btnCancel.hidden = !credEditMode;
     btnCancel.disabled = busy || labUiBusy;
   }
+
   if (editLabSelect) editLabSelect.disabled = catalogLocked;
   if (btnAdd) {
     btnAdd.disabled = catalogLocked;
@@ -3460,15 +3533,21 @@ function syncCredChrome() {
       : "Add a new lab to this file";
   }
 
+  // Text selectable when locked; toggles/selects stay disabled until Edit.
   form?.querySelectorAll("input, select, textarea").forEach((el) => {
-    el.disabled = !credEditMode || busy || labUiBusy;
+    if (el.matches('input[type="checkbox"], input[type="radio"], select')) {
+      el.disabled = fieldLock;
+      el.readOnly = false;
+    } else {
+      el.disabled = false;
+      el.readOnly = fieldLock;
+    }
   });
   form?.querySelectorAll("button.js-sc-remove").forEach((el) => {
-    el.disabled = !credEditMode || busy || labUiBusy;
+    el.disabled = fieldLock;
   });
-  if (btnAddSc) btnAddSc.disabled = !credEditMode || busy || labUiBusy;
+  if (btnAddSc) btnAddSc.disabled = fieldLock;
 
-  syncMakeActiveButton();
   syncDeleteLabButton();
   syncCredentialCopyButtons();
   updateCredPanelChrome();
@@ -3518,23 +3597,6 @@ async function switchEditingLab(labId) {
   }
 }
 
-async function makeEditingLabActive() {
-  if (!editingLabId || editingLabId === credDoc.activeLabId || labUiBusy || credEditMode) {
-    return;
-  }
-  labUiBusy = true;
-  setCredFeedback("");
-  try {
-    await setActiveLabOnly(editingLabId);
-    setCredFeedback("Active lab updated.");
-  } catch (err) {
-    setCredFeedback(String(err.message || err), true);
-  } finally {
-    labUiBusy = false;
-    syncCredChrome();
-  }
-}
-
 async function addLab() {
   if (credEditMode) {
     setCredFeedback("Save or Cancel lab edits before adding a lab.", true);
@@ -3559,7 +3621,7 @@ async function addLab() {
     editingLabId = lab.id;
     applyCredentialsResponse(data, { keepEditingId: lab.id });
     setCredEditMode(true);
-    setCredFeedback("Lab added. Fill in details, Save, then Use as active when ready.");
+    setCredFeedback("Lab added. Fill in details and Save. Switch Active lab below when you want modules to use it.");
   } catch (err) {
     setCredFeedback(String(err.message || err), true);
   } finally {
@@ -3689,10 +3751,6 @@ document.getElementById("btnCredSave")?.addEventListener("click", (e) => {
   e.preventDefault();
   saveCredentials();
 });
-document.getElementById("btnIntegrationsSave")?.addEventListener("click", (e) => {
-  e.preventDefault();
-  saveCredentials();
-});
 document.getElementById("btnCredCancel")?.addEventListener("click", (e) => {
   e.preventDefault();
   cancelEditingLab().catch((err) => setCredFeedback(err.message, true));
@@ -3712,10 +3770,18 @@ document.getElementById("btnAddLab")?.addEventListener("click", () => {
 document.getElementById("btnDeleteLab")?.addEventListener("click", () => {
   deleteEditingLab().catch((e) => setCredFeedback(e.message, true));
 });
-document.getElementById("btnMakeActive")?.addEventListener("click", () => {
-  makeEditingLabActive().catch((e) => setCredFeedback(e.message, true));
-});
 document.getElementById("btnAddSecuredCluster")?.addEventListener("click", addSecuredCluster);
+
+const mainContentEl = document.getElementById("main-content");
+mainContentEl?.addEventListener("scroll", () => {
+  syncCredHeadPin();
+}, { passive: true });
+window.addEventListener("resize", () => {
+  syncCredHeadPin();
+});
+document.getElementById("credPanel")?.addEventListener("toggle", () => {
+  syncCredHeadPin();
+});
 
 fields.slackWebhookUrl?.addEventListener("input", () => {
   syncSlackSecretsMissingHints();

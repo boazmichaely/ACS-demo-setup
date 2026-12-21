@@ -7,6 +7,16 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-21
+
+### Changed
+
+- Lab credentials vs Active lab: credentials stay at the top; **Active lab** is a strip above Modules (not in the masthead). No **Use as active** or green **Active** badge beside the Labs select.
+- Lab head uses **Edit** XOR **Cancel/Save** in one slot. That bar pins under the masthead while the lab detail is on screen (view or edit, brand fill), and unpins once you scroll past lab credentials.
+- **Clusters** and **Integration Secrets** section titles collapse their groups.
+- Same-as-Central secured clusters expose an editable **Name** field.
+- Quiet credentials/active mismatch hint; bold the active lab name (no “change it below”).
+
 ## [0.1.7] - 2026-12-21
 
 ### Changed
@@ -125,7 +135,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Installed version in the Help menu and soft update nudge when a newer GitHub Release exists.
 - Release workflow (`v*` tags → GitHub Release from this changelog).
 
-[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.6
 [0.1.5]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.5
