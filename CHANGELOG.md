@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-21
+
+### Changed
+
+- New labs default `insecureSkipTlsVerify` to **true** (lab-only TLS skip), matching typical demo.redhat.com / self-signed Central certs.
+- Integration Secrets long tokens (Registry Service Account, LLM API) use plain text inputs so paste and review are easier in the lab GUI.
+- `roxctl env` snippet falls back to whichever Central credential is present when the preferred auth mode is empty, and includes `ROX_ADMIN_USERNAME` for password mode.
+
 ## [0.1.6] - 2026-12-16
 
 ### Added
@@ -117,7 +125,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Installed version in the Help menu and soft update nudge when a newer GitHub Release exists.
 - Release workflow (`v*` tags → GitHub Release from this changelog).
 
-[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/boazmichaely/ACS-demo-setup/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.6
 [0.1.5]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.5
 [0.1.4]: https://github.com/boazmichaely/ACS-demo-setup/releases/tag/v0.1.4

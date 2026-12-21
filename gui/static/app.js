@@ -219,7 +219,7 @@ function emptyLab(name = "new-lab") {
   return {
     id: newId(),
     name,
-    insecureSkipTlsVerify: false,
+    insecureSkipTlsVerify: true,
     centralCluster: {
       openshift: emptyOpenshift(),
       central: {
@@ -2479,10 +2479,16 @@ function roxctlEndpointFromConsole(url) {
 
 function buildRoxctlSnippet() {
   const endpoint = roxctlEndpointFromConsole(fields.centralConsole?.value);
-  const mode = authPrefValue();
+  const preferred = authPrefValue();
   const token = (fields.centralApiToken?.value || "").trim();
   const password = (fields.centralAdminPassword?.value || "").trim();
+  const username = (fields.centralAdminUser?.value || "admin").trim() || "admin";
   if (!endpoint) return "";
+  // Prefer lab auth preference when that credential exists; otherwise fall back
+  // so the copy/paste env is never empty when either token or password is set.
+  let mode = preferred;
+  if (mode === "password" && !password && token) mode = "apiToken";
+  if (mode !== "password" && !token && password) mode = "password";
   if (mode === "password" && !password) return "";
   if (mode !== "password" && !token) return "";
 
@@ -2493,9 +2499,11 @@ function buildRoxctlSnippet() {
   ];
   if (mode === "password") {
     lines.push(`unset ROX_API_TOKEN`);
+    lines.push(`export ROX_ADMIN_USERNAME=${shellSingleQuote(username)}`);
     lines.push(`export ROX_ADMIN_PASSWORD=${shellSingleQuote(password)}`);
   } else {
     lines.push(`unset ROX_ADMIN_PASSWORD`);
+    lines.push(`unset ROX_ADMIN_USERNAME`);
     lines.push(`export ROX_API_TOKEN=${shellSingleQuote(token)}`);
   }
   lines.push(`roxctl central whoami`);
@@ -2547,7 +2555,7 @@ function setupRoxctlSnippet() {
     radio.addEventListener("change", refreshRoxctlSnippet);
   });
 
-  ["centralConsole", "centralApiToken", "centralAdminPassword"].forEach((id) => {
+  ["centralConsole", "centralApiToken", "centralAdminPassword", "centralAdminUser"].forEach((id) => {
     const el = fields[id];
     if (!el || el.dataset.roxctlWired) return;
     el.dataset.roxctlWired = "1";

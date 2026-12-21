@@ -149,7 +149,7 @@ def empty_lab(*, lab_id: str | None = None, name: str = "default") -> dict[str, 
     return {
         "id": lid,
         "name": name,
-        "insecureSkipTlsVerify": False,
+        "insecureSkipTlsVerify": True,
         "centralCluster": {
             "openshift": empty_openshift(),
             "central": empty_central(),

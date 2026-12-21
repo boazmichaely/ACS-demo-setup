@@ -115,7 +115,7 @@ class RegistryAuthIn(BaseModel):
 class LabIn(BaseModel):
     id: str = ""
     name: str = ""
-    insecureSkipTlsVerify: bool = False
+    insecureSkipTlsVerify: bool = True
     centralCluster: CentralClusterIn = Field(default_factory=CentralClusterIn)
     securedClusters: list[SecuredClusterIn] = Field(default_factory=list)
     activeSecuredClusterId: str = ""
