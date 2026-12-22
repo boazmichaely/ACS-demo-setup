@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: acs-webhook-receiver
+  namespace: acs-webhook-demo
+  labels:
+    app.kubernetes.io/name: acs-webhook-receiver
+    app.kubernetes.io/part-of: webhook-integration
+spec:
+  selector:
+    app.kubernetes.io/name: acs-webhook-receiver
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP

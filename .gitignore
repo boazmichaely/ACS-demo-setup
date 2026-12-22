@@ -24,10 +24,16 @@ secrets/
 *token*
 !*token*example*
 *webhook*
-# Illustrated Slack webhook guide (redacted PNGs + HTML) is public docs, not a secret dump
+# Module source + illustrated Slack guide are code/docs, not secret dumps
+!modules/webhook-integration/
+!modules/webhook-integration/**
 !gui/static/slack-webhook-guide.html
 !docs/images/slack-webhook/
 !docs/images/slack-webhook/**
+# Still ignore local runtime under the module
+modules/webhook-integration/**/.venv/
+modules/webhook-integration/**/reports/
+modules/webhook-integration/**/__pycache__/
 *htpasswd*
 *.htpasswd
 
